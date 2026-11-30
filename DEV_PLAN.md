@@ -25,14 +25,17 @@
 - **交付物**：
   - 前端依赖接入：React、Vite、Bun、Tailwind CSS、shadcn/ui、Zustand、TradingView Lightweight Charts、Lucide Icons、Vitest；`package.json` 脚本保持 `dev:web` / `build:web` / `typecheck` 不变。
   - `src/main.tsx` React 入口，替换示例 greet 页面为一个最小占位页。
+  - `src/lib/binding.ts`：唯一 binding adapter，提供强类型方法门面（`greet` / `info` / `ping`）、`onTick` 事件封装、`Result<T>` + `BindingError`；实现内部吸收字符串键映射、参数打包与错误规范化；`mygo generate` 后手动同步 wrapper。
+  - `src/lib/binding.test.ts`：Vitest 测试，用 fake binding 覆盖错误规范化与事件封装；业务代码测试 mock `src/lib/binding.ts`。
   - `internal/domain/`：`StockCode`（6 位数字校验）、`Bar`、`Quote`、`Signal` 契约。
   - `internal/store/`：SQLite 建表（含 `bar_index`）与 Parquet 写入/读回的最小实现；`CGO_ENABLED=0` 下可编译。
   - `main.go`：保留 `mygo.Bind`，新增一个 `Ping() string` 绑定供前端调用。
 - **验收标准**：
-  - `bun run dev` 打开桌面窗口并显示 React 占位页；前端调用 `Ping()` 能显示返回值。
+  - `bun run dev` 打开桌面窗口并显示 React 占位页；前端经 `binding.ping()` 能显示返回值，失败时显示错误态。
+  - 业务代码不直接 import `src/mygo.ts`；`src/mygo.ts` 仍是生成文件且未被手改。
+  - Vitest 通过：Result 错误分支与 `onTick` 订阅行为均有断言。
   - Go 测试能创建 SQLite 表、写入一个 Parquet 文件并读回同样的数据。
-  - `src/mygo.ts` 仍是生成文件且未被手改。
-- **验证方式**：`bun run typecheck`、`bun run build:web`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev` 人工确认窗口与 Ping。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev` 人工确认窗口与 Ping。
 - **回退**：`git reset --hard <基线 commit>`；手工删除 `data/`。
 
 ---

@@ -32,6 +32,9 @@ func (Greeter) Info() SystemInfo {
 	return SystemInfo{OS: runtime.GOOS, Arch: runtime.GOARCH, GoVersion: runtime.Version()}
 }
 
+// Ping is a minimal binding for the frontend to verify the Go bridge.
+func (Greeter) Ping() string { return "pong" }
+
 // Tick is sent to the page every second.
 var Tick = mygo.NewEvent[time.Time]("tick")
 

@@ -22,6 +22,8 @@ export const Greeter = {
   greet: bind<[string], string>("Greeter.Greet", (name: string) => [name]),
   /** Info returns information about the system. */
   info: bind<[], SystemInfo>("Greeter.Info", () => []),
+  /** Ping is a minimal binding for the frontend to verify the Go bridge. */
+  ping: bind<[], string>("Greeter.Ping", () => []),
 } as const;
 
 // ---- Events ----

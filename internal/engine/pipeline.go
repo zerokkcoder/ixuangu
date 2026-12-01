@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 // WriteDailyBars merges one calendar-checked daily batch into the year shards,
 // advances the watermark and records the task outcome.
 func WriteDailyBars(ctx context.Context, db *store.SQLite, dataDir string, code domain.StockCode, bars []domain.Bar) error {
+	if len(bars) == 0 {
+		return nil
+	}
 	for _, bar := range bars {
 		bar.Code = code
 		if _, err := domain.ParseDate(bar.Date); err != nil {
@@ -45,26 +49,28 @@ func WriteIntradayDay(ctx context.Context, db *store.SQLite, dataDir string, cod
 	if _, err := domain.ParseDate(date); err != nil {
 		return recordFailure(ctx, db, code, domain.PeriodIntraday, "bad_date", err)
 	}
+	if len(points) == 0 {
+		return nil
+	}
 	if err := requireTradingDay(ctx, db, date); err != nil {
 		return recordFailure(ctx, db, code, domain.PeriodIntraday, "calendar", err)
 	}
-	valid := make([]domain.IntradayPoint, 0, len(points))
+	converted := make([]domain.IntradayPoint, 0, len(points))
 	for _, point := range points {
 		point.Code = code
 		if err := point.ValidateForDate(date); err != nil {
 			return recordFailure(ctx, db, code, domain.PeriodIntraday, "bad_point", err)
 		}
-		valid = append(valid, point)
+		converted = append(converted, point)
 	}
-	if err := store.WriteIntradayPoints(barstore.IntradayDayPath(dataDir, code, date), valid); err != nil {
+	existing, err := existingIntradayPoints(dataDir, code, date)
+	if err != nil {
 		return recordFailure(ctx, db, code, domain.PeriodIntraday, "write", err)
 	}
-	sourceAt := date
-	for _, point := range points {
-		if point.SourceAt > sourceAt {
-			sourceAt = point.SourceAt
-		}
+	if err := store.WriteIntradayPoints(barstore.IntradayDayPath(dataDir, code, date), append(existing, converted...)); err != nil {
+		return recordFailure(ctx, db, code, domain.PeriodIntraday, "write", err)
 	}
+	sourceAt := latestPointSourceAt(points)
 	if err := db.UpsertWatermark(ctx, string(code), domain.PeriodIntraday, date, sourceAt); err != nil {
 		return fmt.Errorf("advance intraday watermark: %w", err)
 	}
@@ -151,4 +157,22 @@ func latestSourceAt(bars []domain.Bar) string {
 		}
 	}
 	return latest
+}
+
+func latestPointSourceAt(points []domain.IntradayPoint) string {
+	latest := ""
+	for _, point := range points {
+		if point.SourceAt > latest {
+			latest = point.SourceAt
+		}
+	}
+	return latest
+}
+
+func existingIntradayPoints(dataDir string, code domain.StockCode, date string) ([]domain.IntradayPoint, error) {
+	path := barstore.IntradayDayPath(dataDir, code, date)
+	if _, err := os.Stat(path); err != nil && os.IsNotExist(err) {
+		return nil, nil
+	}
+	return store.ReadIntradayPoints(path)
 }

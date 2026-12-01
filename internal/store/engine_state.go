@@ -10,6 +10,7 @@ import (
 )
 
 // UpsertWatermark records the last successful landing point for one code/period.
+// Watermarks only move forward: a stale replay must never roll the date back.
 func (s *SQLite) UpsertWatermark(ctx context.Context, code string, period domain.Period, date, sourceAt string) error {
 	if _, err := domain.ParseStockCode(code); err != nil {
 		return err
@@ -28,7 +29,9 @@ func (s *SQLite) UpsertWatermark(ctx context.Context, code string, period domain
 		ON CONFLICT(code, period) DO UPDATE SET
 			last_date = excluded.last_date,
 			source_at = excluded.source_at,
-			updated_at = CURRENT_TIMESTAMP`,
+			updated_at = CURRENT_TIMESTAMP
+		WHERE excluded.last_date > last_date
+		   OR (excluded.last_date = last_date AND excluded.source_at > source_at)`,
 		code, string(period), date, sourceAt)
 	if err != nil {
 		return fmt.Errorf("upsert watermark: %w", err)

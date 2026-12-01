@@ -1,4 +1,10 @@
-import { binding, type SubmitDailyRequest, type SubmitIntradayRequest, type TradingDayDTO } from "./binding";
+import {
+  binding,
+  type EngineStatusDTO,
+  type SubmitDailyRequest,
+  type SubmitIntradayRequest,
+  type TradingDayDTO,
+} from "./binding";
 import { fetchDailyBars, fetchIntradayPoints, fetchTradingCalendar, StockSDK, type StockSdkLike } from "./stock-sdk";
 
 function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }): T {
@@ -6,6 +12,7 @@ function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { messag
   return result.value;
 }
 
+// shortcut: 上游日历只返回交易日数组，这里按上游语义全部标记为 isTrading: true。
 function asCalendar(dates: string[]): TradingDayDTO[] {
   const sourceAt = new Date().toISOString();
   return dates.map((date) => ({ date, isTrading: true, sourceAt }));
@@ -43,4 +50,25 @@ export async function pollIntraday(
     const points = await fetchIntradayPoints(code, date, sdk);
     unwrap(await sink.submitIntradayBatch({ code, date, points }));
   }
+}
+
+/**
+ * Runs one calendar-aware tick: on a trading day it catches up the day's bars
+ * and polls intraday data; failed tasks are retried before fresh codes.
+ */
+export async function runEngineTick(
+  codes: string[],
+  date: string,
+  sdk: StockSdkLike = new StockSDK(),
+  sink = binding,
+): Promise<void> {
+  await syncTradingCalendar(sdk, sink);
+  const status = unwrap(await sink.getEngineStatus()) as EngineStatusDTO;
+  if (!status.tradingDay.isTrading) {
+    return;
+  }
+  const failed = new Set(status.failedTasks.map((task) => task.code));
+  const targets = failed.size > 0 ? codes.filter((code) => failed.has(code)) : codes;
+  await catchUpDaily(targets, date, date, sdk, sink);
+  await pollIntraday(targets, date, sdk, sink);
 }

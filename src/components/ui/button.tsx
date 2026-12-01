@@ -3,16 +3,16 @@ import * as React from "react";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center rounded-sm text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-black",
-        outline: "border border-black/20 hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10",
+        default: "bg-[#1b2129] hover:bg-[#242c37]",
+        outline: "border border-[var(--border)] hover:bg-white/5",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
+        default: "h-8 px-3",
+        sm: "h-7 px-2 text-[11px]",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

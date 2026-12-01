@@ -59,15 +59,16 @@ export function StockList() {
           />
           <Button size="sm" onClick={() => void add()}>添加</Button>
         </div>
-        {error ? <p role="alert" className="text-red-600 dark:text-red-400">{error}</p> : null}
+        {error ? <p role="alert" className="status-error text-xs">{error}</p> : null}
         <ul className="flex flex-col">
-          {codes.length === 0 ? <li className="opacity-70">暂无自选股</li> : null}
+          {codes.length === 0 ? <li className="status-empty text-xs">暂无自选股</li> : null}
           {codes.map((code) => (
             <li key={code} className="flex items-center justify-between py-1">
               <Button
                 variant="outline"
                 size="sm"
                 aria-label={`选择 ${code}`}
+                className={selectedCode === code ? "text-[var(--accent)]" : undefined}
                 onClick={() => setSelectedCode(code)}
               >
                 {code}

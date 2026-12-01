@@ -204,6 +204,49 @@
 - **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev`（人工逐项确认列表 / K 线 / 实时 / 信号四个区域）。
 - **回退**：`git reset --hard <阶段 4 commit>`；数据库数据可保留，watchlist 表会变成孤儿表，可按需手工清理。
 
+## 阶段 5.5：前端布局与样式精炼（短线选股终端）
+
+- **目标**：在不改数据契约、不新增依赖的前提下，把阶段 5 的四卡仪表盘改造成契合短线选股的深色三栏交易终端；只改布局、CSS、DOM 结构与 `main.go` 窗口初始配置。
+- **前置条件与依赖**：
+  - 阶段 5 已提交，工作区干净；阶段 4 注册表仍为空、`strategy_signal` 可为空，空态必须保留。
+  - `DEV_RULES.md` 锁定技术栈：不得引入第二套 UI 库或图表库；本阶段不新增组件文件、不新增 binding、不新增依赖、不动 `src/mygo.ts`；唯一 Go 改动是 `main.go` 的窗口初始状态配置。
+  - 现有 `src/app/App.test.tsx` 锁定的文案与行为视为契约，不得修改。
+- **设计决策（grilling 已确认）**：
+  - **视觉**：专业交易终端；强制深色并移除 `prefers-color-scheme` 浅色分支；近黑平底 + 1px 细边框面板 + 极淡网格背景；琥珀金为唯一强调色；红涨绿跌遵循 A 股习惯。
+  - **排版**：系统字体 + 等宽数字 + `tabular-nums`；正文 12–13px，表格行高约 28px；紧凑内边距。
+  - **布局**：三栏工作站——左轨自选股 / 中栏 K 线主舞台 / 右轨信号；中栏顶部为实时条（代码 + 大字最新价 + 时间 + 提交状态）；日期输入移到中栏图表标题行；header 压缩为单行状态栏并加 Go bridge 状态点。
+  - **滚动**：左右轨 `overflow-y-auto` 独立滚动，中栏固定；窄窗设最小宽度并横向滚动，不重排三栏。
+  - **图表**：`lightweight-charts` 用深色背景、细网格、红涨绿跌，高度约 320；不加成交量 series。
+  - **状态**：空态低对比虚线细框，错误态左侧竖条；所有文案不变。
+  - **动效**：仅 hover/focus 过渡，无入场动画。
+  - **装饰边界**：只新增 Go bridge 状态点；不新增面板计数徽章、信号强度条、选中行左边框。
+  - **窗口**：首次启动默认全屏；`main.go` 设置 `FullScreen: true` 并保留 `StateKey: "main"`，用户退出全屏后下次保持退出状态。
+- **任务与优先级**：
+  - P0 `src/style.css` 建立深色 token、网格背景、紧凑排版与通用空态/错误态样式。
+  - P0 `src/app/App.tsx` 重排为三栏骨架，header 压缩，日期输入迁入中栏图表标题行。
+  - P0 四个业务组件调整 className 与 DOM 顺序以适配三栏；`BarChartPanel` 同步图表主题与高度。
+  - P0 `main.go` 设置 `FullScreen: true` 并保留 `StateKey: "main"`。
+  - P1 纯 CSS 装饰节点（仅 Go bridge 状态点）与窄窗横向滚动处理。
+  - 里程碑：六条验证命令全绿后产生单个 **阶段 5.5 commit**。
+- **验收标准**：
+  - 首屏为三栏；左轨自选股、中栏 K 线 + 实时条、右轨信号，层级明确。
+  - 首次启动窗口默认全屏；用户退出全屏后，下次启动保持退出状态。
+  - 深色终端视觉统一，无浅色分支；红涨绿跌一致；强调色仅用于选中/焦点/状态点。
+  - 日期输入位于中栏图表标题行，仍更新 store 的 `start` / `end`。
+  - 左右轨独立滚动且中栏不被带跑；窗口变窄时出现横向滚动而非错乱。
+  - 空态/错误态文案、面板标题、`aria-label="K 线容器"` 与现有接口行为完全不变。
+  - 无新增依赖、无新增组件文件、无 binding / `src/mygo.ts` 改动；Go 仅 `main.go` 窗口初始配置有改动。
+- **测试要求**：
+  - 不修改现有断言；`bunx vitest run` 必须通过，`App.test.tsx` 的四个面板标题、K 线容器、空态/错误态、日期输入行为继续有效。
+  - 新增纯 CSS 装饰节点不得引入新的 `role` 或可访问名称冲突。
+- **风险点与应对**：
+  - 强制深色后系统浅色偏好用户无法切换：本阶段接受；如后续需要再另立主题阶段。
+  - 极小窗口三栏仍可能拥挤：以最小宽度 + 横向滚动兜底。
+  - 样式改动可能误触测试锁定的文案/结构：只改 className 与容器结构，不改文案与标签。
+  - `StateKey` 会覆盖 `FullScreen`：已有 `window-state.json` 时不会再次强制全屏；首次全屏仅对无历史状态的新用户生效。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev`（人工确认首次全屏、三栏、滚动、空态与错误态）。
+- **回退**：`git reset --hard <阶段 5 commit>`；本阶段无 schema / 数据变更。
+
 ---
 
 ## 阶段 6：端到端联调与交付
@@ -218,7 +261,7 @@
   - 所有验证命令通过，桌面端可独立启动。
   - 任一阶段可按约定回退，回退后剩余阶段可被重新执行。
 - **验证方式**：按 smoke 清单逐项执行；`bun run typecheck`、`bun run build:web`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run build`。
-- **回退**：`git reset --hard <阶段 5 commit>`；手工清理 `data/` 后重新走阶段 2。
+- **回退**：`git reset --hard <阶段 5.5 commit>`；手工清理 `data/` 后重新走阶段 2。
 
 ---
 

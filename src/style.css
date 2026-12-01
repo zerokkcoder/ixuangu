@@ -1,22 +1,74 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f9;
-  --fg: #16181d;
+  color-scheme: dark;
+  --bg: #0a0c10;
+  --panel: #10141a;
+  --border: #222933;
+  --fg: #e6e9ef;
+  --muted: #8b95a5;
+  --accent: #f2b134;
+  --up: #e5484d;
+  --down: #2ea043;
+  --grid: rgba(255, 255, 255, 0.025);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1115;
-    --fg: #e8eaed;
-  }
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
   color: var(--fg);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--panel);
+  padding: 10px 12px;
+}
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.status-empty {
+  border: 1px dashed var(--border);
+  border-radius: 2px;
+  color: var(--muted);
+  padding: 6px 8px;
+}
+
+.status-error {
+  border-left: 2px solid var(--up);
+  color: var(--up);
+  padding-left: 8px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
 }

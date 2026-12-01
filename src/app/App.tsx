@@ -3,16 +3,11 @@ import { BarChartPanel } from "../components/BarChartPanel";
 import { RealtimePanel } from "../components/RealtimePanel";
 import { SignalTable } from "../components/SignalTable";
 import { StockList } from "../components/StockList";
-import { Input } from "../components/ui/input";
 import { binding } from "../lib/binding";
-import { useSelectionStore } from "../stores/useSelectionStore";
 
 export function App() {
   const [ping, setPing] = useState<string>("...");
   const [pingError, setPingError] = useState<string | null>(null);
-  const start = useSelectionStore((state) => state.start);
-  const end = useSelectionStore((state) => state.end);
-  const setRange = useSelectionStore((state) => state.setRange);
 
   useEffect(() => {
     let active = true;
@@ -30,36 +25,36 @@ export function App() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-4 p-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">ixuangu</h1>
-          <p className="text-sm opacity-70">A股短线选股 · 框架已打通</p>
+    <div className="min-h-screen w-full overflow-x-auto">
+      <main className="flex h-screen min-w-[1180px] flex-col gap-2 p-3">
+        <header className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+          <h1 className="text-[13px] font-semibold tracking-[0.2em]">ixuangu</h1>
+          {pingError ? (
+            <p role="alert" className="status-error flex items-center gap-2 text-xs">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--up)]" />
+              Go bridge 失败: {pingError}
+            </p>
+          ) : (
+            <p className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+              Go bridge: {ping}
+            </p>
+          )}
+        </header>
+
+        <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)_300px] gap-2">
+          <aside className="min-h-0 overflow-y-auto">
+            <StockList />
+          </aside>
+          <section className="flex min-h-0 min-w-0 flex-col gap-2">
+            <RealtimePanel />
+            <BarChartPanel />
+          </section>
+          <aside className="min-h-0 overflow-y-auto">
+            <SignalTable />
+          </aside>
         </div>
-        {pingError ? (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">Go bridge 失败: {pingError}</p>
-        ) : (
-          <p className="text-sm opacity-70">Go bridge: {ping}</p>
-        )}
-      </header>
-
-      <div className="flex gap-2">
-        <label className="flex items-center gap-2 text-sm">
-          开始日期
-          <Input type="date" value={start} onChange={(event) => setRange(event.target.value, end)} />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          结束日期
-          <Input type="date" value={end} onChange={(event) => setRange(start, event.target.value)} />
-        </label>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <StockList />
-        <BarChartPanel />
-        <RealtimePanel />
-        <SignalTable />
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

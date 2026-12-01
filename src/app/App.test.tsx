@@ -28,6 +28,7 @@ vi.mock("stock-sdk", () => ({
 
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
+  ColorType: { Solid: "solid" },
   createChart: vi.fn(() => ({
     addSeries: vi.fn(() => ({ setData: vi.fn() })),
     timeScale: vi.fn(() => ({ fitContent: vi.fn() })),

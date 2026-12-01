@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { binding } from "../lib/binding";
 import { fetchRealtimeSnapshot, REFRESH_INTERVAL_MS } from "../lib/stock-sdk";
 import { useSelectionStore } from "../stores/useSelectionStore";
-import { Card, CardContent, CardTitle } from "./ui/card";
+import { Card, CardTitle } from "./ui/card";
 
 export function RealtimePanel() {
   const selectedCode = useSelectionStore((state) => state.selectedCode);
@@ -11,6 +11,7 @@ export function RealtimePanel() {
   const [loading, setLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitOk, setSubmitOk] = useState(false);
 
   useEffect(() => {
     if (!selectedCode) {
@@ -18,6 +19,7 @@ export function RealtimePanel() {
       setAt("");
       setQuoteError(null);
       setSubmitError(null);
+      setSubmitOk(false);
       return;
     }
     let active = true;
@@ -29,6 +31,7 @@ export function RealtimePanel() {
       setLoading(true);
       setQuoteError(null);
       setSubmitError(null);
+      setSubmitOk(false);
       try {
         const snapshot = await fetchRealtimeSnapshot(selectedCode);
         if (!active) return;
@@ -36,7 +39,8 @@ export function RealtimePanel() {
         setAt(snapshot.at);
         const result = await binding.submitSnapshot(snapshot);
         if (!active) return;
-        if (!result.ok) setSubmitError(result.error.message);
+        if (result.ok) setSubmitOk(true);
+        else setSubmitError(result.error.message);
       } catch (error) {
         if (active) setQuoteError(error instanceof Error ? error.message : String(error));
       } finally {
@@ -54,15 +58,19 @@ export function RealtimePanel() {
   }, [selectedCode]);
 
   return (
-    <Card>
-      <CardTitle>实时行情</CardTitle>
-      <CardContent className="flex flex-col gap-1">
-        <p className="text-lg font-medium">实时价: {price}</p>
-        <p className="text-xs opacity-70">行情时间: {at || "-"}</p>
-        {loading ? <p className="text-xs opacity-70">加载中…</p> : null}
-        {quoteError ? <p role="alert" className="text-red-600 dark:text-red-400">实时行情失败: {quoteError}</p> : null}
-        {submitError ? <p role="alert" className="text-red-600 dark:text-red-400">快照提交失败: {submitError}</p> : null}
-      </CardContent>
+    <Card className="flex items-center justify-between gap-4">
+      <div className="flex items-center gap-3">
+        <CardTitle>实时行情</CardTitle>
+        <span className="mono-num text-xs text-[var(--muted)]">{selectedCode || "----"}</span>
+      </div>
+      <div className="flex items-center gap-4">
+        <span className="mono-num text-xl">实时价: {price}</span>
+        <span className="mono-num text-xs text-[var(--muted)]">行情时间: {at || "-"}</span>
+        {loading ? <span className="text-xs text-[var(--muted)]">加载中…</span> : null}
+        {submitOk ? <span className="text-xs text-[var(--muted)]">快照已提交</span> : null}
+        {quoteError ? <span role="alert" className="status-error text-xs">实时行情失败: {quoteError}</span> : null}
+        {submitError ? <span role="alert" className="status-error text-xs">快照提交失败: {submitError}</span> : null}
+      </div>
     </Card>
   );
 }

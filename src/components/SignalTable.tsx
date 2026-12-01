@@ -31,8 +31,8 @@ export function SignalTable() {
     <Card>
       <CardTitle>策略信号</CardTitle>
       <CardContent>
-        {error ? <p role="alert" className="text-red-600 dark:text-red-400">{error}</p> : null}
-        {visible.length === 0 && !error ? <p className="opacity-70">暂无策略信号</p> : null}
+        {error ? <p role="alert" className="status-error text-xs">{error}</p> : null}
+        {visible.length === 0 && !error ? <p className="status-empty text-xs">暂无策略信号</p> : null}
         {visible.length > 0 ? (
           <Table>
             <TableHeader>
@@ -49,7 +49,7 @@ export function SignalTable() {
                   <TableCell>{signal.code}</TableCell>
                   <TableCell>{signal.name || signal.strategy}</TableCell>
                   <TableCell>{signal.at}</TableCell>
-                  <TableCell>{signal.strength.toFixed(2)}</TableCell>
+                  <TableCell className="mono-num">{signal.strength.toFixed(2)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

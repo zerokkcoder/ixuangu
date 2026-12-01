@@ -1,6 +1,6 @@
 # ixuangu 开发规范（AI 必须遵守）
 
-短线选股桌面端的唯一工程约束。与 `AGENTS.md` 冲突时以更严格者为准；未覆盖处沿用 `AGENTS.md` 和 `.agents/skills/mygo-maintenance/SKILL.md`。动手前先读被改代码及其调用方。
+短线选股桌面端的唯一工程约束。与 `AGENTS.md` 冲突时以更严格者为准；未覆盖处沿用 `AGENTS.md` 和 `.agents/skills/mygo-maintenance/SKILL.md`。产品路线图见 `docs/plan/data-dashboard-roadmap.md`。动手前先读被改代码及其调用方。
 
 ## 1. 技术栈约束（不得替换）
 
@@ -8,14 +8,14 @@
 |---|---|
 | 桌面壳 | MyGo `0.10.0`（`github.com/egoist/mygo`），入口仅 `main.go` + `mygo.config.ts`，保留 `mygo.Bind` 的 Go↔TS 类型绑定 |
 | Go | `1.27.4`；全程保持 `CGO_ENABLED=0` |
-| 前端 | React + TypeScript 7 + Vite 8 + Bun + Tailwind CSS + shadcn/ui + Zustand + TradingView Lightweight Charts + Lucide Icons；测试用 Vitest |
-| 历史数据 | `github.com/onepiecelover/adata-go`（仅 A股、6 位数字代码、日/周/月 K 线、`Adjust: "qfq"`，代理只用其 `SetProxy`） |
-| 实时数据 | 前端 TypeScript 直接调用 `stock-sdk`；Go 不 import 它 |
-| 结构化存储 | SQLite（`modernc.org/sqlite`）：股票列表、交易日历、实时快照、策略信号、任务状态、`bar_index` |
-| 历史 K 线存储 | Parquet（`github.com/parquet-go/parquet-go`）：`data/bars/<code>/<year>.parquet` 分片 |
+| 前端 | React + TypeScript 7 + Vite 8 + Bun + Tailwind CSS + shadcn/ui + Zustand + Lucide Icons；测试用 Vitest |
+| 图表 | 首批 TradingView Lightweight Charts；后续新增图表库须先评估收益并更新本表 |
+| 数据采集 | 前端 TS `stock-sdk` adapter：实时、批量、日线、分时、日历；Go 不 import 它；`adata-go` 仅保留为 `cmd/fetch` 调试与修复工具 |
+| 结构化存储 | SQLite（`modernc.org/sqlite`）：universe、交易日历、实时快照、策略信号、per-code/per-period 水位、任务状态、质量告警、引擎状态 |
+| 历史与分时 K 线存储 | Parquet（`github.com/parquet-go/parquet-go`）：日线 `data/bars/<code>/<year>.parquet`，分时 `data/intraday/<code>/<date>.parquet` |
 | 市场范围 | 仅 A股 |
 
-**禁止引入**：DuckDB、Python/akshare、Wails/Electron/Tauri、第二个 Web 框架 / UI 组件库 / 状态管理库 / 图表库。
+**禁止引入**：DuckDB、Python/akshare、Wails/Electron/Tauri、第二套 Web 框架 / UI 组件库 / 状态管理库。
 
 ## 2. 代码结构与命名约定
 

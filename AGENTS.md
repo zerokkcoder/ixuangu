@@ -44,3 +44,7 @@ Five canonical roles: `needs-triage` / `needs-info` / `ready-for-agent` / `ready
 ### Domain docs
 
 single-context：根目录 `GLOSSARY.md` + `docs/adr/`。See `docs/agents/domain.md`.
+
+### Roadmap
+
+短线数据看板路线图见 `docs/plan/data-dashboard-roadmap.md`；数据源能力调研见 `docs/research/short-term-dashboard.md`。改数据链路或前端前先读 `DEV_RULES.md`。

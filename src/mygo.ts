@@ -4,11 +4,31 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** BarDTO is the generated TypeScript contract for one historical bar. */
+export interface BarDTO {
+  code: string;
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
 /** RealtimeSnapshot is the generated TypeScript contract for one realtime quote. */
 export interface RealtimeSnapshot {
   code: string;
   price: number;
   at: string;
+}
+
+/** SignalDTO is the generated TypeScript contract for one strategy signal. */
+export interface SignalDTO {
+  code: string;
+  name: string;
+  strategy: string;
+  at: string;
+  strength: number;
 }
 
 /** SystemInfo describes the machine the app runs on. */
@@ -25,12 +45,22 @@ export interface SystemInfo {
  * into typed TypeScript functions in src/mygo.ts.
  */
 export const Greeter = {
+  /** AddWatch adds one code to the watchlist. */
+  addWatch: bind<[string], void>("Greeter.AddWatch", (code: string) => [code]),
+  /** GetBars returns historical bars inside an inclusive date range. */
+  getBars: bind<[string, string, string], BarDTO[]>("Greeter.GetBars", (code: string, start: string, end: string) => [code, start, end]),
   /** Greet returns a greeting for name. */
   greet: bind<[string], string>("Greeter.Greet", (name: string) => [name]),
   /** Info returns information about the system. */
   info: bind<[], SystemInfo>("Greeter.Info", () => []),
+  /** ListSignals returns all stored strategy signals. */
+  listSignals: bind<[], SignalDTO[]>("Greeter.ListSignals", () => []),
+  /** ListWatch returns the watchlist codes. */
+  listWatch: bind<[], string[]>("Greeter.ListWatch", () => []),
   /** Ping is a minimal binding for the frontend to verify the Go bridge. */
   ping: bind<[], string>("Greeter.Ping", () => []),
+  /** RemoveWatch removes one code from the watchlist. */
+  removeWatch: bind<[string], void>("Greeter.RemoveWatch", (code: string) => [code]),
   /** SubmitSnapshot validates and persists one realtime snapshot. */
   submitSnapshot: bind<[RealtimeSnapshot], void>("Greeter.SubmitSnapshot", (snapshot: RealtimeSnapshot) => [snapshot]),
 } as const;

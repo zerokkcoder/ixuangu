@@ -159,18 +159,50 @@
 
 ## 阶段 5：桌面端界面集成
 
-- **目标**：把数据、实时行情、策略信号串成可用的短线选股界面。
+- **目标**：把自选股、历史 K 线、实时行情与策略信号串成可用的短线选股界面；不实现新策略逻辑，不新增指标计算。
+- **前置条件与依赖**：
+  - 阶段 4 已提交（`a07799d`），工作区干净；`strategy_signal` 表与 `store.StrategySignals` 已存在，`barstore.ReadYear` 与 `domain.ValidateDateRange` 可复用。
+  - `src/mygo.ts` 仍是生成文件，禁止手改；新增 binding 后跑 `bun run generate`，再手动同步 `src/lib/binding.ts`。
+  - 前端类型由 `src/mygo.ts` 生成；Go 侧用基础类型 DTO（如 `BarDTO` / `SignalDTO`）转换 `domain.Bar` / `domain.Signal`，避免生成器处理自定义别名。
+  - 阶段 4 的生产注册表为空，`strategy_signal` 可能为空；界面必须支持空态，不伪造信号。
 - **交付物**：
-  - 自选股列表（Zustand 管理选中状态）。
-  - 历史 K 线图（TradingView Lightweight Charts，数据来自 Parquet 读回）。
-  - 实时行情区与策略信号表格（shadcn/ui 组件 + Tailwind 样式 + Lucide 图标）。
-  - 前端与 Go binding 的完整数据流封装。
+  - `internal/store`：新增 `watchlist(code TEXT PRIMARY KEY, added_at TEXT)` 表与 `AddWatch` / `RemoveWatch` / `ListWatchCodes` 方法。
+  - `main.go`：新增 binding `AddWatch(code) error`、`RemoveWatch(code) error`、`ListWatch() ([]string, error)`、`GetBars(code, start, end) ([]BarDTO, error)`、`ListSignals() ([]SignalDTO, error)`；`GetBars` 经 `barstore.ReadRange` 按年分片读回并过滤区间，日期与代码校验走 `domain`，错误用 `%w` 包装。
+  - `bun run generate` 生成的 `src/mygo.ts`；`src/lib/binding.ts` 同步扩展 `RawBinding`、`defaultRaw`、门面与 `fakeRaw`，所有返回仍为 `Result<T>` / `BindingError`。
+  - `src/stores/useSelectionStore.ts`：Zustand store 保存 `selectedCode` 与 `start` / `end`，文件与命名符合 `DEV_RULES.md` §2。
+  - `src/components/`：四个小组件 `StockList.tsx`、`BarChartPanel.tsx`、`RealtimePanel.tsx`、`SignalTable.tsx`；App 只负责布局与 store 接线。
+  - 引入 shadcn/ui 的**最小范围**：`components.json` + Button / Input / Table / Card 四个组件复制进仓库及所需 Radix 依赖；保留 Tailwind 与 Lucide，不做主题生成器。
+  - `src/app/App.tsx`：起止日期输入框（写入 store）、四个区域布局；把阶段 3 的单股票实时面板重构进 `RealtimePanel`，由 `selectedCode` 驱动，删除重复输入。
+- **任务与优先级**（P0 必做，P1 验收增强；工时为相对估算）：
+  - P0 watchlist 表 + 三个自选股 binding（0.5d）
+  - P0 `GetBars` / `ListSignals` binding + DTO 转换 + `mygo generate` + wrapper 同步（1d）
+  - P0 `useSelectionStore` 与四个组件骨架（0.5d）
+  - P0 `BarChartPanel` 接入 Lightweight Charts、`RealtimePanel` 重构（1d）
+  - P1 `SignalTable` 与空态、错误态（0.5d）
+  - P1 两个 seam 的测试与手工联调（0.5d）
+  - 里程碑：全部通过六条验证命令后，产生**阶段 5 commit**（单个 commit）。
+- **依赖关系**：watchlist / binding → 生成类型与 wrapper → store → 四个组件 → App 布局；测试随各任务同批完成。
 - **验收标准**：
-  - 列表可展示 SQLite 中的股票；点击某只股票显示对应 Parquet 历史 K 线图。
-  - 实时价在界面刷新；有策略信号数据时表格正确展示。
-  - 界面操作不直接触发数据库访问，全部经 binding。
-- **验证方式**：`bun run typecheck`、`bun run build:web`、`go tool mygo vet .`、`bun run dev` 人工逐项确认列表 / K 线 / 实时 / 信号四个区域。
-- **回退**：`git reset --hard <阶段 4 commit>`；数据库数据可保留，界面回退后仍可用。
+  - 可通过界面添加、删除、列出自选股；点击列表项更新 `selectedCode`。
+  - 选择代码与起止日期后，K 线图显示 `GetBars` 返回的对应区间数据；非法日期由 Go 侧返回明确错误。
+  - `RealtimePanel` 跟随 `selectedCode` 每 5 秒刷新，保留阶段 3 的加载态与错误态。
+  - `SignalTable` 只展示 `ListSignals` 返回的信号，并按 `selectedCode` 筛选；无匹配信号时显示空态。
+  - 界面不直接读写 SQLite / Parquet，全部经 binding；前端不手写第二份数据契约。
+- **测试要求**（两个 seam）：
+  - `src/lib/binding.ts`：扩展 `fakeRaw`，断言五个新方法的参数透传、`Result<T>` 成功与错误规范化。
+  - `src/app/App.tsx`：mock `binding`，断言自选股列表、K 线容器、实时面板、信号表格与空态/错误态渲染；DOM 测试加 `// @vitest-environment jsdom`。
+  - `bunx vitest run` 与 `CGO_ENABLED=0 go test ./...` 均须通过；新增 Go binding 的日期/代码校验由 Go 单测覆盖。
+- **风险点与应对**：
+  - shadcn/ui 引入依赖与样板：应对：只取四个组件，不跑完整主题初始化；超出即停。
+  - MyGo 对自定义类型别名支持未验证：应对：binding 入参/返回只用基础类型 DTO，Go 侧转换 domain 契约。
+  - watchlist 中的股票可能尚未抓取：应对：`GetBars` 返回空数组与明确文案，图表显示空态，不报错崩溃。
+  - `strategy_signal` 在阶段 5 仍为空：应对：表格显示空态；真实信号依赖具体策略，不在阶段 5 伪造或实现。
+  - 重构阶段 3 实时面板可能引入回归：应对：保留原有错误态与轮询清理逻辑，并在 App 测试中覆盖。
+- **与其他阶段的衔接**：
+  - 上游：阶段 3 的 `0336ffc` 提供实时快照与最小面板；阶段 4 的 `a07799d` 提供信号契约与查询方法。
+  - 下游：阶段 6 smoke 检查 K 线 / 实时 / 信号四个区域，并负责从空 `data/` 重走全链路；阶段 5 不实现策略注册。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev`（人工逐项确认列表 / K 线 / 实时 / 信号四个区域）。
+- **回退**：`git reset --hard <阶段 4 commit>`；数据库数据可保留，watchlist 表会变成孤儿表，可按需手工清理。
 
 ---
 

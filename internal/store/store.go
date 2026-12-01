@@ -68,6 +68,13 @@ func (s *SQLite) CreateSchema(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("create strategy schema: %w", err)
 	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS watchlist (
+		code TEXT PRIMARY KEY,
+		added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`)
+	if err != nil {
+		return fmt.Errorf("create watchlist schema: %w", err)
+	}
 	return nil
 }
 
@@ -142,6 +149,46 @@ func (s *SQLite) StrategySignals(ctx context.Context) ([]domain.Signal, error) {
 		return nil, fmt.Errorf("iterate strategy signals: %w", err)
 	}
 	return signals, nil
+}
+
+// AddWatch adds one code to the watchlist, ignoring duplicates.
+func (s *SQLite) AddWatch(ctx context.Context, code string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO watchlist (code) VALUES (?)`, code)
+	if err != nil {
+		return fmt.Errorf("add watch: %w", err)
+	}
+	return nil
+}
+
+// RemoveWatch removes one code from the watchlist.
+func (s *SQLite) RemoveWatch(ctx context.Context, code string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM watchlist WHERE code = ?`, code)
+	if err != nil {
+		return fmt.Errorf("remove watch: %w", err)
+	}
+	return nil
+}
+
+// ListWatchCodes returns watchlist codes in insertion order.
+func (s *SQLite) ListWatchCodes(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code FROM watchlist ORDER BY added_at, code`)
+	if err != nil {
+		return nil, fmt.Errorf("list watchlist: %w", err)
+	}
+	defer rows.Close()
+
+	var codes []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, fmt.Errorf("scan watch code: %w", err)
+		}
+		codes = append(codes, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate watchlist: %w", err)
+	}
+	return codes, nil
 }
 
 // DeleteBarIndex removes the index row for one code/year shard.

@@ -6,8 +6,10 @@ import {
   type EngineStatusDTO,
   type RealtimeSnapshot,
   type SignalDTO,
+  type SubmitDailyRequest,
   type SubmitIntradayRequest,
   type SystemInfo,
+  type TradingDayDTO,
 } from "../mygo";
 
 export type {
@@ -16,7 +18,9 @@ export type {
   EngineStatusDTO,
   RealtimeSnapshot,
   SignalDTO,
+  SubmitDailyRequest,
   SubmitIntradayRequest,
+  TradingDayDTO,
 } from "../mygo";
 
 /** BindingError is the normalised failure of any binding call. */
@@ -40,6 +44,8 @@ export type RawBinding = {
   listSignals: () => Promise<SignalDTO[]>;
   getEngineStatus: () => Promise<EngineStatusDTO>;
   getDashboardSnapshot: () => Promise<DashboardSnapshotDTO>;
+  submitTradingCalendar: (days: TradingDayDTO[]) => Promise<void>;
+  submitDailyBars: (request: SubmitDailyRequest) => Promise<void>;
   submitIntradayBatch: (request: SubmitIntradayRequest) => Promise<void>;
   onTick: (listener: (value: string) => void) => () => void;
 };
@@ -56,6 +62,8 @@ const defaultRaw: RawBinding = {
   listSignals: Greeter.listSignals,
   getEngineStatus: Greeter.getEngineStatus,
   getDashboardSnapshot: Greeter.getDashboardSnapshot,
+  submitTradingCalendar: Greeter.submitTradingCalendar,
+  submitDailyBars: Greeter.submitDailyBars,
   submitIntradayBatch: Greeter.submitIntradayBatch,
   onTick: (listener) => events.tick.on(listener),
 };
@@ -90,6 +98,8 @@ export function createBinding(raw: RawBinding = defaultRaw) {
     listSignals: () => call(() => raw.listSignals()),
     getEngineStatus: () => call(() => raw.getEngineStatus()),
     getDashboardSnapshot: () => call(() => raw.getDashboardSnapshot()),
+    submitTradingCalendar: (days: TradingDayDTO[]) => call(() => raw.submitTradingCalendar(days)),
+    submitDailyBars: (request: SubmitDailyRequest) => call(() => raw.submitDailyBars(request)),
     submitIntradayBatch: (request: SubmitIntradayRequest) => call(() => raw.submitIntradayBatch(request)),
     onTick: (listener: (value: string) => void) => raw.onTick(listener),
   };

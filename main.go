@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"ixuangu/internal/domain"
+	"ixuangu/internal/engine"
 	"ixuangu/internal/realtime"
 	"ixuangu/internal/store"
 	"ixuangu/internal/store/barstore"
@@ -233,6 +234,15 @@ type SubmitIntradayRequest struct {
 	Points []IntradayPointDTO `json:"points"`
 }
 
+// DailyBarDTO is the generated TypeScript contract for one daily bar.
+type DailyBarDTO = domain.Bar
+
+// SubmitDailyRequest is the payload for one code's daily bars.
+type SubmitDailyRequest struct {
+	Code string        `json:"code"`
+	Bars []DailyBarDTO `json:"bars"`
+}
+
 // SignalDTO is the generated TypeScript contract for one strategy signal.
 type SignalDTO struct {
 	Code     string  `json:"code"`
@@ -270,10 +280,39 @@ func (Greeter) GetDashboardSnapshot() (DashboardSnapshotDTO, error) {
 	return withStoreResult(dashboardSnapshot)
 }
 
-// SubmitIntradayBatch validates and persists one code/date intraday shard.
-func (Greeter) SubmitIntradayBatch(request SubmitIntradayRequest) error {
+// SubmitTradingCalendar stores calendar rows used by the ingestion pipeline.
+func (Greeter) SubmitTradingCalendar(days []TradingDayDTO) error {
 	return withStore(func(ctx context.Context, db *store.SQLite) error {
-		return submitIntradayBatch(ctx, db, "data", request)
+		rows := make([]domain.TradingDay, 0, len(days))
+		for _, day := range days {
+			rows = append(rows, domain.TradingDay{Date: day.Date, IsTrading: day.IsTrading, SourceAt: day.SourceAt})
+		}
+		if err := db.UpsertTradingDays(ctx, rows); err != nil {
+			return fmt.Errorf("submit trading calendar: %w", err)
+		}
+		return nil
+	})
+}
+
+// SubmitDailyBars merges one calendar-checked daily batch into the year shards.
+func (Greeter) SubmitDailyBars(request SubmitDailyRequest) error {
+	code, err := domain.ParseStockCode(request.Code)
+	if err != nil {
+		return fmt.Errorf("invalid stock code: %w", err)
+	}
+	return withStore(func(ctx context.Context, db *store.SQLite) error {
+		return engine.WriteDailyBars(ctx, db, "data", code, request.Bars)
+	})
+}
+
+// SubmitIntradayBatch stores one calendar-checked intraday shard.
+func (Greeter) SubmitIntradayBatch(request SubmitIntradayRequest) error {
+	code, err := domain.ParseStockCode(request.Code)
+	if err != nil {
+		return fmt.Errorf("invalid stock code: %w", err)
+	}
+	return withStore(func(ctx context.Context, db *store.SQLite) error {
+		return engine.WriteIntradayDay(ctx, db, "data", code, request.Date, request.Points)
 	})
 }
 
@@ -371,52 +410,6 @@ func dashboardSnapshot(ctx context.Context, db *store.SQLite) (DashboardSnapshot
 		SnapshotRows: snapshots,
 		SignalRows:   signals,
 	}, nil
-}
-
-func submitIntradayBatch(ctx context.Context, db *store.SQLite, dataDir string, request SubmitIntradayRequest) error {
-	code, err := domain.ParseStockCode(request.Code)
-	if err != nil {
-		return fmt.Errorf("invalid stock code: %w", err)
-	}
-	if _, err := domain.ParseDate(request.Date); err != nil {
-		return fmt.Errorf("invalid intraday date: %w", err)
-	}
-	points := make([]domain.IntradayPoint, 0, len(request.Points))
-	for _, point := range request.Points {
-		domainPoint := domain.IntradayPoint{
-			Code: code, At: point.At, Open: point.Open, High: point.High,
-			Low: point.Low, Close: point.Close, Volume: point.Volume, Amount: point.Amount,
-			PrevClose: point.PrevClose, ChangePct: point.ChangePct, SourceAt: point.SourceAt,
-		}
-		if err := domainPoint.ValidateForDate(request.Date); err != nil {
-			return err
-		}
-		points = append(points, domainPoint)
-	}
-	// shortcut: Parquet 与 SQLite 状态不是同一事务，重放幂等由调用方保证，M4 引入统一管线时再升级。
-	if err := store.WriteIntradayPoints(barstore.IntradayDayPath(dataDir, code, request.Date), points); err != nil {
-		if taskErr := db.RecordTask(ctx, domain.EngineTask{
-			Code: code, Period: domain.PeriodIntraday, Status: domain.TaskFailed, Detail: err.Error(),
-		}); taskErr != nil {
-			return fmt.Errorf("submit intraday batch: %w (record task: %v)", err, taskErr)
-		}
-		return fmt.Errorf("submit intraday batch: %w", err)
-	}
-	sourceAt := request.Date
-	for _, point := range request.Points {
-		if point.SourceAt > sourceAt {
-			sourceAt = point.SourceAt
-		}
-	}
-	if err := db.UpsertWatermark(ctx, request.Code, domain.PeriodIntraday, request.Date, sourceAt); err != nil {
-		return fmt.Errorf("advance intraday watermark: %w", err)
-	}
-	if err := db.RecordTask(ctx, domain.EngineTask{
-		Code: code, Period: domain.PeriodIntraday, Status: domain.TaskDone,
-	}); err != nil {
-		return fmt.Errorf("record intraday task: %w", err)
-	}
-	return nil
 }
 
 // Tick is sent to the page every second.

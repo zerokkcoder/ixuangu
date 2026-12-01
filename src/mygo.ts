@@ -4,6 +4,21 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+export interface Bar {
+  code: StockCode;
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number;
+  preClose: number;
+  changePct: number;
+  turnover: number;
+  sourceAt: string;
+}
+
 /** BarDTO is the generated TypeScript contract for one historical bar. */
 export interface BarDTO {
   code: string;
@@ -85,6 +100,12 @@ export interface SignalDTO {
 
 export type StockCode = string;
 
+/** SubmitDailyRequest is the payload for one code's daily bars. */
+export interface SubmitDailyRequest {
+  code: string;
+  bars: Bar[];
+}
+
 /** SubmitIntradayRequest is the payload for one code/date intraday shard. */
 export interface SubmitIntradayRequest {
   code: string;
@@ -142,10 +163,14 @@ export const Greeter = {
   ping: bind<[], string>("Greeter.Ping", () => []),
   /** RemoveWatch removes one code from the watchlist. */
   removeWatch: bind<[string], void>("Greeter.RemoveWatch", (code: string) => [code]),
-  /** SubmitIntradayBatch validates and persists one code/date intraday shard. */
+  /** SubmitDailyBars merges one calendar-checked daily batch into the year shards. */
+  submitDailyBars: bind<[SubmitDailyRequest], void>("Greeter.SubmitDailyBars", (request: SubmitDailyRequest) => [request]),
+  /** SubmitIntradayBatch stores one calendar-checked intraday shard. */
   submitIntradayBatch: bind<[SubmitIntradayRequest], void>("Greeter.SubmitIntradayBatch", (request: SubmitIntradayRequest) => [request]),
   /** SubmitSnapshot validates and persists one realtime snapshot. */
   submitSnapshot: bind<[RealtimeSnapshot], void>("Greeter.SubmitSnapshot", (snapshot: RealtimeSnapshot) => [snapshot]),
+  /** SubmitTradingCalendar stores calendar rows used by the ingestion pipeline. */
+  submitTradingCalendar: bind<[TradingDayDTO[]], void>("Greeter.SubmitTradingCalendar", (days: TradingDayDTO[]) => [days]),
 } as const;
 
 // ---- Events ----

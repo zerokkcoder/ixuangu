@@ -1,4 +1,6 @@
 import { StockSDK, type FullQuote, type HistoryKline, type MinuteKline, type MinuteTimeline } from "stock-sdk";
+
+export { StockSDK };
 import type { RealtimeSnapshot } from "./binding";
 
 export const REFRESH_INTERVAL_MS = 5_000;

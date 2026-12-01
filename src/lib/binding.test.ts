@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BarDTO, DashboardSnapshotDTO, EngineStatusDTO, SignalDTO, SubmitIntradayRequest, SystemInfo } from "../mygo";
+import type { BarDTO, DashboardSnapshotDTO, EngineStatusDTO, SignalDTO, SubmitDailyRequest, SubmitIntradayRequest, SystemInfo, TradingDayDTO } from "../mygo";
 import { createBinding, type BindingError, type RawBinding, type RealtimeSnapshot, type Result } from "./binding";
 
 function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
@@ -32,6 +32,8 @@ function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
     listSignals: vi.fn(async () => [] as SignalDTO[]),
     getEngineStatus: vi.fn(async () => status),
     getDashboardSnapshot: vi.fn(async () => dashboard),
+    submitTradingCalendar: vi.fn(async (_days: TradingDayDTO[]) => undefined),
+    submitDailyBars: vi.fn(async (_request: SubmitDailyRequest) => undefined),
     submitIntradayBatch: vi.fn(async (_request: SubmitIntradayRequest) => undefined),
     onTick: vi.fn(() => () => {}),
     ...overrides,
@@ -129,13 +131,19 @@ describe("binding adapter", () => {
 
     const status = await binding.getEngineStatus();
     const dashboard = await binding.getDashboardSnapshot();
+    const calendar = await binding.submitTradingCalendar([{ date: "2026-01-02", isTrading: true, sourceAt: "2026-12-01T09:00:00Z" }]);
+    const daily = await binding.submitDailyBars({ code: "000001", bars: [] });
     const submitted = await binding.submitIntradayBatch(request);
 
     expect(raw.getEngineStatus).toHaveBeenCalled();
     expect(raw.getDashboardSnapshot).toHaveBeenCalled();
+    expect(raw.submitTradingCalendar).toHaveBeenCalledWith([{ date: "2026-01-02", isTrading: true, sourceAt: "2026-12-01T09:00:00Z" }]);
+    expect(raw.submitDailyBars).toHaveBeenCalledWith({ code: "000001", bars: [] });
     expect(raw.submitIntradayBatch).toHaveBeenCalledWith(request);
     expect(status.ok && status.value.tradingDay.date).toBe("2026-12-01");
     expect(dashboard.ok && dashboard.value.watchlist).toEqual(["000001"]);
+    expect(calendar).toEqual({ ok: true, value: undefined });
+    expect(daily).toEqual({ ok: true, value: undefined });
     expect(submitted).toEqual({ ok: true, value: undefined });
   });
 
@@ -187,6 +195,18 @@ describe("binding adapter", () => {
         message: "dashboard failed",
         overrides: { getDashboardSnapshot: vi.fn(async () => { throw new Error("dashboard failed"); }) },
         call: (binding) => binding.getDashboardSnapshot(),
+      },
+      {
+        name: "submitTradingCalendar",
+        message: "calendar failed",
+        overrides: { submitTradingCalendar: vi.fn(async () => { throw new Error("calendar failed"); }) },
+        call: (binding) => binding.submitTradingCalendar([]),
+      },
+      {
+        name: "submitDailyBars",
+        message: "daily failed",
+        overrides: { submitDailyBars: vi.fn(async () => { throw new Error("daily failed"); }) },
+        call: (binding) => binding.submitDailyBars({ code: "000001", bars: [] }),
       },
       {
         name: "submitIntradayBatch",

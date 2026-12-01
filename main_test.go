@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ixuangu/internal/domain"
+	"ixuangu/internal/engine"
 	"ixuangu/internal/store"
 	"ixuangu/internal/store/barstore"
 )
@@ -44,6 +45,9 @@ func TestSubmitIntradayBatchStoresPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	if err := db.UpsertTradingDays(ctx, []domain.TradingDay{{Date: "2026-01-02", IsTrading: true, SourceAt: "2026-12-01T09:00:00Z"}}); err != nil {
+		t.Fatal(err)
+	}
 	request := SubmitIntradayRequest{
 		Code: "000001",
 		Date: "2026-01-02",
@@ -52,7 +56,7 @@ func TestSubmitIntradayBatchStoresPoints(t *testing.T) {
 			Volume: 10, Amount: 20, PrevClose: 1, ChangePct: 100, SourceAt: "2026-12-01T09:30:01Z",
 		}},
 	}
-	if err := submitIntradayBatch(ctx, db, dir, request); err != nil {
+	if err := engine.WriteIntradayDay(ctx, db, dir, domain.StockCode("000001"), request.Date, request.Points); err != nil {
 		t.Fatal(err)
 	}
 	points, err := store.ReadIntradayPoints(barstore.IntradayDayPath(dir, domain.StockCode("000001"), "2026-01-02"))

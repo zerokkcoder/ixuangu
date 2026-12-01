@@ -21,18 +21,18 @@ func ParseStockCode(s string) (StockCode, error) {
 
 // Bar is one historical OHLCV row with the short-line fields a dashboard needs.
 type Bar struct {
-	Code      StockCode
-	Date      string
-	Open      float64
-	High      float64
-	Low       float64
-	Close     float64
-	Volume    int64
-	Amount    float64
-	PreClose  float64
-	ChangePct float64
-	Turnover  float64
-	SourceAt  string
+	Code      StockCode `json:"code"`
+	Date      string    `json:"date"`
+	Open      float64   `json:"open"`
+	High      float64   `json:"high"`
+	Low       float64   `json:"low"`
+	Close     float64   `json:"close"`
+	Volume    int64     `json:"volume"`
+	Amount    float64   `json:"amount"`
+	PreClose  float64   `json:"preClose"`
+	ChangePct float64   `json:"changePct"`
+	Turnover  float64   `json:"turnover"`
+	SourceAt  string    `json:"sourceAt"`
 }
 
 // Validate rejects rows that would poison a daily shard.

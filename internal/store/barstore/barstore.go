@@ -39,9 +39,13 @@ func DeleteYear(ctx context.Context, db *store.SQLite, dataDir string, code doma
 	return nil
 }
 
-// ReadYear reads one year's shard.
+// ReadYear reads one year's shard, returning nil when it does not exist yet.
 func ReadYear(dataDir string, code domain.StockCode, year int) ([]domain.Bar, error) {
-	return store.ReadBars(YearPath(dataDir, code, year))
+	path := YearPath(dataDir, code, year)
+	if _, err := os.Stat(path); err != nil && os.IsNotExist(err) {
+		return nil, nil
+	}
+	return store.ReadBars(path)
 }
 
 // Years lists the years touched by an inclusive range.

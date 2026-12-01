@@ -44,11 +44,22 @@ func TestUniverse(t *testing.T) {
 
 func TestUpsertInstrumentsRejectsBadRows(t *testing.T) {
 	db := newTestDB(t)
-	badCode, _ := domain.ParseStockCode("000001")
-	if err := db.UpsertInstruments(context.Background(), []domain.Instrument{{Code: badCode, Name: "x", Kind: domain.InstrumentStock}}); err == nil {
+	ctx := context.Background()
+	good, _ := domain.ParseStockCode("000001")
+	if err := db.UpsertInstruments(ctx, []domain.Instrument{
+		{Code: good, Name: "x", Kind: domain.InstrumentStock, SourceAt: "2026-12-01T09:00:00Z"},
+		{Code: good, Name: "x", Kind: domain.InstrumentStock},
+	}); err == nil {
 		t.Fatal("want error for empty source_at")
 	}
-	if err := db.UpsertInstruments(context.Background(), []domain.Instrument{{Code: "badcode", Name: "x", Kind: domain.InstrumentStock, SourceAt: "2026-12-01T09:00:00Z"}}); err == nil {
+	codes, err := db.InstrumentCodes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(codes) != 0 {
+		t.Fatalf("bad batch wrote rows: %v", codes)
+	}
+	if err := db.UpsertInstruments(ctx, []domain.Instrument{{Code: "badcode", Name: "x", Kind: domain.InstrumentStock, SourceAt: "2026-12-01T09:00:00Z"}}); err == nil {
 		t.Fatal("want error for invalid code")
 	}
 }

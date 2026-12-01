@@ -281,10 +281,12 @@ type barRow struct {
 	PreClose  float64 `parquet:"pre_close"`
 	ChangePct float64 `parquet:"change_pct"`
 	Turnover  float64 `parquet:"turnover"`
+	SourceAt  string  `parquet:"source_at"`
 }
 
 // WriteBars writes bars to a Parquet file.
 func WriteBars(path string, bars []domain.Bar) error {
+	bars = dedupeBars(bars)
 	for _, bar := range bars {
 		if err := bar.Validate(); err != nil {
 			return err
@@ -295,10 +297,25 @@ func WriteBars(path string, bars []domain.Bar) error {
 		rows[i] = barRow{
 			Code: string(b.Code), Date: b.Date, Open: b.Open, High: b.High,
 			Low: b.Low, Close: b.Close, Volume: b.Volume, Amount: b.Amount,
-			PreClose: b.PreClose, ChangePct: b.ChangePct, Turnover: b.Turnover,
+			PreClose: b.PreClose, ChangePct: b.ChangePct, Turnover: b.Turnover, SourceAt: b.SourceAt,
 		}
 	}
 	return writeParquetFile(path, rows)
+}
+
+func dedupeBars(bars []domain.Bar) []domain.Bar {
+	seen := make(map[string]int, len(bars))
+	out := bars[:0]
+	for _, bar := range bars {
+		key := string(bar.Code) + "|" + bar.Date
+		if idx, ok := seen[key]; ok {
+			out[idx] = bar
+			continue
+		}
+		seen[key] = len(out)
+		out = append(out, bar)
+	}
+	return out
 }
 
 func writeParquetFile[T any](path string, rows []T) error {
@@ -332,7 +349,7 @@ func ReadBars(path string) ([]domain.Bar, error) {
 		bars[i] = domain.Bar{
 			Code: domain.StockCode(r.Code), Date: r.Date, Open: r.Open, High: r.High,
 			Low: r.Low, Close: r.Close, Volume: r.Volume, Amount: r.Amount,
-			PreClose: r.PreClose, ChangePct: r.ChangePct, Turnover: r.Turnover,
+			PreClose: r.PreClose, ChangePct: r.ChangePct, Turnover: r.Turnover, SourceAt: r.SourceAt,
 		}
 	}
 	return bars, nil

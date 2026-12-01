@@ -16,17 +16,27 @@ func (s *SQLite) UpsertTradingDays(ctx context.Context, days []domain.TradingDay
 		if day.SourceAt == "" {
 			return fmt.Errorf("trading day %s requires source_at", day.Date)
 		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin trading day transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, day := range days {
 		isTrading := 0
 		if day.IsTrading {
 			isTrading = 1
 		}
-		_, err := s.db.ExecContext(ctx, `INSERT INTO trading_calendar (date, is_trading, source_at)
+		_, err := tx.ExecContext(ctx, `INSERT INTO trading_calendar (date, is_trading, source_at)
 			VALUES (?, ?, ?)
 			ON CONFLICT(date) DO UPDATE SET is_trading = excluded.is_trading, source_at = excluded.source_at`,
 			day.Date, isTrading, day.SourceAt)
 		if err != nil {
 			return fmt.Errorf("upsert trading day: %w", err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit trading day transaction: %w", err)
 	}
 	return nil
 }

@@ -36,10 +36,21 @@ func TestTradingCalendar(t *testing.T) {
 
 func TestUpsertTradingDaysRejectsBadRows(t *testing.T) {
 	db := newTestDB(t)
-	if err := db.UpsertTradingDays(context.Background(), []domain.TradingDay{{Date: "bad", IsTrading: true, SourceAt: "2026-12-01T09:00:00Z"}}); err == nil {
+	ctx := context.Background()
+	if err := db.UpsertTradingDays(ctx, []domain.TradingDay{
+		{Date: "2026-01-01", IsTrading: true, SourceAt: "2026-12-01T09:00:00Z"},
+		{Date: "bad", IsTrading: true, SourceAt: "2026-12-01T09:00:00Z"},
+	}); err == nil {
 		t.Fatal("want error for invalid date")
 	}
-	if err := db.UpsertTradingDays(context.Background(), []domain.TradingDay{{Date: "2026-01-02", IsTrading: true}}); err == nil {
+	dates, err := db.TradingDatesBetween(ctx, "2026-01-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dates) != 0 {
+		t.Fatalf("bad batch wrote rows: %v", dates)
+	}
+	if err := db.UpsertTradingDays(ctx, []domain.TradingDay{{Date: "2026-01-02", IsTrading: true}}); err == nil {
 		t.Fatal("want error for empty source_at")
 	}
 }

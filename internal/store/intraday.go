@@ -24,6 +24,7 @@ type intradayRow struct {
 
 // WriteIntradayPoints atomically writes one raw-price intraday shard.
 func WriteIntradayPoints(path string, points []domain.IntradayPoint) error {
+	points = dedupeIntradayPoints(points)
 	rows := make([]intradayRow, len(points))
 	for i, p := range points {
 		if err := p.Validate(); err != nil {
@@ -36,6 +37,21 @@ func WriteIntradayPoints(path string, points []domain.IntradayPoint) error {
 		}
 	}
 	return writeParquetFile(path, rows)
+}
+
+func dedupeIntradayPoints(points []domain.IntradayPoint) []domain.IntradayPoint {
+	seen := make(map[string]int, len(points))
+	out := points[:0]
+	for _, point := range points {
+		key := string(point.Code) + "|" + point.At
+		if idx, ok := seen[key]; ok {
+			out[idx] = point
+			continue
+		}
+		seen[key] = len(out)
+		out = append(out, point)
+	}
+	return out
 }
 
 // ReadIntradayPoints reads back one raw-price intraday shard.

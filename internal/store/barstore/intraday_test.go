@@ -36,6 +36,26 @@ func TestIntradayDayRoundTrip(t *testing.T) {
 	}
 }
 
+func TestWriteIntradayPointsDedupesByNaturalKey(t *testing.T) {
+	code, _ := domain.ParseStockCode("000001")
+	points := []domain.IntradayPoint{
+		{Code: code, At: "2026-01-02T09:30:00+08:00", Open: 1, High: 2, Low: 1, Close: 2, SourceAt: "2026-12-01T09:30:01Z"},
+		{Code: code, At: "2026-01-02T09:31:00+08:00", Open: 2, High: 3, Low: 2, Close: 3, SourceAt: "2026-12-01T09:31:01Z"},
+		{Code: code, At: "2026-01-02T09:30:00+08:00", Open: 1.1, High: 2.1, Low: 1.1, Close: 2.1, SourceAt: "2026-12-01T09:30:02Z"},
+	}
+	path := filepath.Join(t.TempDir(), "day.parquet")
+	if err := store.WriteIntradayPoints(path, points); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ReadIntradayPoints(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Close != 2.1 {
+		t.Fatalf("points = %+v, want two rows with latest 09:30", got)
+	}
+}
+
 func TestWriteIntradayPointsRejectsBadRows(t *testing.T) {
 	code, _ := domain.ParseStockCode("000001")
 	if err := store.WriteIntradayPoints(filepath.Join(t.TempDir(), "day.parquet"), []domain.IntradayPoint{{Code: code, At: ""}}); err == nil {

@@ -32,8 +32,9 @@ func TestRunStoresThirtyBars(t *testing.T) {
 			Open:   float64(i + 1),
 			High:   float64(i + 2),
 			Low:    float64(i) + 1,
-			Close:  float64(i + 1),
-			Volume: int64(i + 1),
+			Close:   float64(i + 1),
+			Volume:  int64(i + 1),
+			SourceAt: "2026-12-01T09:00:00Z",
 		}
 	}
 	dir := t.TempDir()
@@ -77,8 +78,8 @@ func TestRunStoresThirtyBars(t *testing.T) {
 func TestRunRemovesYearNoLongerInRange(t *testing.T) {
 	code := domain.StockCode("000001")
 	bars := []domain.Bar{
-		{Code: code, Date: "2025-06-01", Open: 1, High: 2, Low: 1, Close: 2, Volume: 10},
-		{Code: code, Date: "2026-06-01", Open: 3, High: 4, Low: 3, Close: 4, Volume: 20},
+		{Code: code, Date: "2025-06-01", Open: 1, High: 2, Low: 1, Close: 2, Volume: 10, SourceAt: "2026-12-01T09:00:00Z"},
+		{Code: code, Date: "2026-06-01", Open: 3, High: 4, Low: 3, Close: 4, Volume: 20, SourceAt: "2026-12-01T09:00:00Z"},
 	}
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -114,11 +115,11 @@ func TestRunRefreshesBarsOnRepeatFetch(t *testing.T) {
 	ctx := context.Background()
 	start, end := "2026-01-01", "2026-01-31"
 
-	first := []domain.Bar{{Code: code, Date: "2026-01-05", Open: 1, High: 2, Low: 1, Close: 10, Volume: 100}}
+	first := []domain.Bar{{Code: code, Date: "2026-01-05", Open: 1, High: 2, Low: 1, Close: 10, Volume: 100, SourceAt: "2026-12-01T09:00:00Z"}}
 	if _, err := Run(ctx, fakeSource{bars: first}, dir, "000001", start, end); err != nil {
 		t.Fatal(err)
 	}
-	refreshed := []domain.Bar{{Code: code, Date: "2026-01-05", Open: 1, High: 2, Low: 1, Close: 99, Volume: 100}}
+	refreshed := []domain.Bar{{Code: code, Date: "2026-01-05", Open: 1, High: 2, Low: 1, Close: 99, Volume: 100, SourceAt: "2026-12-01T09:01:00Z"}}
 	n, err := Run(ctx, fakeSource{bars: refreshed}, dir, "000001", start, end)
 	if err != nil {
 		t.Fatal(err)

@@ -32,6 +32,7 @@ type Bar struct {
 	PreClose  float64
 	ChangePct float64
 	Turnover  float64
+	SourceAt  string
 }
 
 // Validate rejects rows that would poison a daily shard.
@@ -50,6 +51,9 @@ func (b Bar) Validate() error {
 	}
 	if b.Volume < 0 || b.Amount < 0 || b.Turnover < 0 {
 		return fmt.Errorf("bar %s/%s has negative volume/amount/turnover", b.Code, b.Date)
+	}
+	if b.SourceAt == "" {
+		return fmt.Errorf("bar %s/%s requires source_at", b.Code, b.Date)
 	}
 	return nil
 }

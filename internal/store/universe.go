@@ -20,13 +20,23 @@ func (s *SQLite) UpsertInstruments(ctx context.Context, instruments []domain.Ins
 		if instrument.SourceAt == "" {
 			return fmt.Errorf("instrument %s requires source_at", code)
 		}
-		_, err = s.db.ExecContext(ctx, `INSERT INTO universe (code, name, kind, source_at)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin instrument transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, instrument := range instruments {
+		_, err := tx.ExecContext(ctx, `INSERT INTO universe (code, name, kind, source_at)
 			VALUES (?, ?, ?, ?)
 			ON CONFLICT(code) DO UPDATE SET name = excluded.name, kind = excluded.kind, source_at = excluded.source_at`,
-			string(code), instrument.Name, string(instrument.Kind), instrument.SourceAt)
+			string(instrument.Code), instrument.Name, string(instrument.Kind), instrument.SourceAt)
 		if err != nil {
 			return fmt.Errorf("upsert instrument: %w", err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit instrument transaction: %w", err)
 	}
 	return nil
 }

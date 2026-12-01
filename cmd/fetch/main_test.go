@@ -31,7 +31,7 @@ func TestRunStoresThirtyBars(t *testing.T) {
 			Date:   fmt.Sprintf("2026-01-%02d", i+1),
 			Open:   float64(i + 1),
 			High:   float64(i + 2),
-			Low:    float64(i),
+			Low:    float64(i) + 1,
 			Close:  float64(i + 1),
 			Volume: int64(i + 1),
 		}

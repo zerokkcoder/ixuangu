@@ -36,8 +36,8 @@ func TestParquetBarRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.Bar{
-		{Code: code, Date: "2026-01-05", Open: 10.1, High: 10.5, Low: 10.0, Close: 10.4, Volume: 1000},
-		{Code: code, Date: "2026-01-06", Open: 10.4, High: 10.8, Low: 10.3, Close: 10.7, Volume: 1200},
+		{Code: code, Date: "2026-01-05", Open: 10.1, High: 10.5, Low: 10.0, Close: 10.4, Volume: 1000, Amount: 10400, PreClose: 10.0, ChangePct: 4.0, Turnover: 1.2},
+		{Code: code, Date: "2026-01-06", Open: 10.4, High: 10.8, Low: 10.3, Close: 10.7, Volume: 1200, Amount: 12840, PreClose: 10.4, ChangePct: 2.88, Turnover: 1.4},
 	}
 	path := filepath.Join(t.TempDir(), "bars.parquet")
 	if err := WriteBars(path, want); err != nil {
@@ -54,5 +54,12 @@ func TestParquetBarRoundTrip(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("bar[%d] = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestWriteBarsRejectsBadRows(t *testing.T) {
+	code, _ := domain.ParseStockCode("000001")
+	if err := WriteBars(filepath.Join(t.TempDir(), "bars.parquet"), []domain.Bar{{Code: code, Date: "2026-01-02", Open: 1, High: 0, Low: 1, Close: 1}}); err == nil {
+		t.Fatal("want error for high below low")
 	}
 }

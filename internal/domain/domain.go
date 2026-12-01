@@ -19,15 +19,39 @@ func ParseStockCode(s string) (StockCode, error) {
 	return StockCode(s), nil
 }
 
-// Bar is one historical OHLCV row.
+// Bar is one historical OHLCV row with the short-line fields a dashboard needs.
 type Bar struct {
-	Code   StockCode
-	Date   string
-	Open   float64
-	High   float64
-	Low    float64
-	Close  float64
-	Volume int64
+	Code      StockCode
+	Date      string
+	Open      float64
+	High      float64
+	Low       float64
+	Close     float64
+	Volume    int64
+	Amount    float64
+	PreClose  float64
+	ChangePct float64
+	Turnover  float64
+}
+
+// Validate rejects rows that would poison a daily shard.
+func (b Bar) Validate() error {
+	if _, err := ParseStockCode(string(b.Code)); err != nil {
+		return err
+	}
+	if _, err := ParseDate(b.Date); err != nil {
+		return err
+	}
+	if b.Open <= 0 || b.High <= 0 || b.Low <= 0 || b.Close <= 0 {
+		return fmt.Errorf("bar %s/%s has non-positive OHLC", b.Code, b.Date)
+	}
+	if b.High < b.Low {
+		return fmt.Errorf("bar %s/%s has high below low", b.Code, b.Date)
+	}
+	if b.Volume < 0 || b.Amount < 0 || b.Turnover < 0 {
+		return fmt.Errorf("bar %s/%s has negative volume/amount/turnover", b.Code, b.Date)
+	}
+	return nil
 }
 
 // Quote is one realtime snapshot.

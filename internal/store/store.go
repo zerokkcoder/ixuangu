@@ -75,6 +75,56 @@ func (s *SQLite) CreateSchema(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("create watchlist schema: %w", err)
 	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS trading_calendar (
+		date TEXT PRIMARY KEY,
+		is_trading INTEGER NOT NULL,
+		source_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create calendar schema: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS universe (
+		code TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		source_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create universe schema: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS engine_watermark (
+		code TEXT NOT NULL,
+		period TEXT NOT NULL,
+		last_date TEXT NOT NULL,
+		source_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (code, period)
+	)`)
+	if err != nil {
+		return fmt.Errorf("create watermark schema: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS engine_task (
+		code TEXT NOT NULL,
+		period TEXT NOT NULL,
+		status TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (code, period)
+	)`)
+	if err != nil {
+		return fmt.Errorf("create task schema: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS engine_quality_alert (
+		code TEXT NOT NULL,
+		period TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		at TEXT NOT NULL,
+		PRIMARY KEY (code, period, kind, at)
+	)`)
+	if err != nil {
+		return fmt.Errorf("create quality alert schema: %w", err)
+	}
 	return nil
 }
 
@@ -220,24 +270,38 @@ func (s *SQLite) BarIndexRows(ctx context.Context) (int, error) {
 }
 
 type barRow struct {
-	Code   string  `parquet:"code"`
-	Date   string  `parquet:"date"`
-	Open   float64 `parquet:"open"`
-	High   float64 `parquet:"high"`
-	Low    float64 `parquet:"low"`
-	Close  float64 `parquet:"close"`
-	Volume int64   `parquet:"volume"`
+	Code      string  `parquet:"code"`
+	Date      string  `parquet:"date"`
+	Open      float64 `parquet:"open"`
+	High      float64 `parquet:"high"`
+	Low       float64 `parquet:"low"`
+	Close     float64 `parquet:"close"`
+	Volume    int64   `parquet:"volume"`
+	Amount    float64 `parquet:"amount"`
+	PreClose  float64 `parquet:"pre_close"`
+	ChangePct float64 `parquet:"change_pct"`
+	Turnover  float64 `parquet:"turnover"`
 }
 
 // WriteBars writes bars to a Parquet file.
 func WriteBars(path string, bars []domain.Bar) error {
+	for _, bar := range bars {
+		if err := bar.Validate(); err != nil {
+			return err
+		}
+	}
 	rows := make([]barRow, len(bars))
 	for i, b := range bars {
 		rows[i] = barRow{
 			Code: string(b.Code), Date: b.Date, Open: b.Open, High: b.High,
-			Low: b.Low, Close: b.Close, Volume: b.Volume,
+			Low: b.Low, Close: b.Close, Volume: b.Volume, Amount: b.Amount,
+			PreClose: b.PreClose, ChangePct: b.ChangePct, Turnover: b.Turnover,
 		}
 	}
+	return writeParquetFile(path, rows)
+}
+
+func writeParquetFile[T any](path string, rows []T) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create parquet dir: %w", err)
 	}
@@ -267,7 +331,8 @@ func ReadBars(path string) ([]domain.Bar, error) {
 	for i, r := range rows {
 		bars[i] = domain.Bar{
 			Code: domain.StockCode(r.Code), Date: r.Date, Open: r.Open, High: r.High,
-			Low: r.Low, Close: r.Close, Volume: r.Volume,
+			Low: r.Low, Close: r.Close, Volume: r.Volume, Amount: r.Amount,
+			PreClose: r.PreClose, ChangePct: r.ChangePct, Turnover: r.Turnover,
 		}
 	}
 	return bars, nil

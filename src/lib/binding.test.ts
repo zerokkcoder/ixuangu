@@ -1,9 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BarDTO, SignalDTO, SystemInfo } from "../mygo";
+import type { BarDTO, DashboardSnapshotDTO, EngineStatusDTO, SignalDTO, SubmitIntradayRequest, SystemInfo } from "../mygo";
 import { createBinding, type BindingError, type RawBinding, type RealtimeSnapshot, type Result } from "./binding";
 
 function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
   const info: SystemInfo = { os: "windows", arch: "amd64", goVersion: "go1.27.4" };
+  const status: EngineStatusDTO = {
+    generatedAt: "2026-12-01T10:00:00Z",
+    tradingDay: { date: "2026-12-01", isTrading: true, sourceAt: "2026-12-01T09:00:00Z" },
+    watermarks: [],
+    failedTasks: [],
+    alerts: [],
+    barRows: 2,
+    universeCount: 1,
+  };
+  const dashboard: DashboardSnapshotDTO = {
+    generatedAt: "2026-12-01T10:00:00Z",
+    status,
+    watchlist: ["000001"],
+    snapshotRows: 1,
+    signalRows: 0,
+  };
   return {
     greet: vi.fn(async (name: string) => `Hello, ${name}!`),
     info: vi.fn(async () => info),
@@ -14,6 +30,9 @@ function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
     listWatch: vi.fn(async () => ["000001"]),
     getBars: vi.fn(async (_code: string, _start: string, _end: string) => [] as BarDTO[]),
     listSignals: vi.fn(async () => [] as SignalDTO[]),
+    getEngineStatus: vi.fn(async () => status),
+    getDashboardSnapshot: vi.fn(async () => dashboard),
+    submitIntradayBatch: vi.fn(async (_request: SubmitIntradayRequest) => undefined),
     onTick: vi.fn(() => () => {}),
     ...overrides,
   };
@@ -99,6 +118,27 @@ describe("binding adapter", () => {
     expect(signals).toEqual({ ok: true, value: [] });
   });
 
+  it("passes engine status and intraday payloads through the facade", async () => {
+    const request: SubmitIntradayRequest = {
+      code: "000001",
+      date: "2026-01-02",
+      points: [{ code: "000001", at: "2026-01-02 09:30", open: 1, high: 2, low: 1, close: 2, volume: 10, amount: 20, prevClose: 1, changePct: 100, sourceAt: "2026-12-01T09:30:01Z" }],
+    };
+    const raw = fakeRaw();
+    const binding = createBinding(raw);
+
+    const status = await binding.getEngineStatus();
+    const dashboard = await binding.getDashboardSnapshot();
+    const submitted = await binding.submitIntradayBatch(request);
+
+    expect(raw.getEngineStatus).toHaveBeenCalled();
+    expect(raw.getDashboardSnapshot).toHaveBeenCalled();
+    expect(raw.submitIntradayBatch).toHaveBeenCalledWith(request);
+    expect(status.ok && status.value.tradingDay.date).toBe("2026-12-01");
+    expect(dashboard.ok && dashboard.value.watchlist).toEqual(["000001"]);
+    expect(submitted).toEqual({ ok: true, value: undefined });
+  });
+
   it("normalises failures from all new binding methods", async () => {
     const cases: Array<{
       name: string;
@@ -135,6 +175,24 @@ describe("binding adapter", () => {
         message: "signals failed",
         overrides: { listSignals: vi.fn(async () => { throw new Error("signals failed"); }) },
         call: (binding) => binding.listSignals(),
+      },
+      {
+        name: "getEngineStatus",
+        message: "status failed",
+        overrides: { getEngineStatus: vi.fn(async () => { throw new Error("status failed"); }) },
+        call: (binding) => binding.getEngineStatus(),
+      },
+      {
+        name: "getDashboardSnapshot",
+        message: "dashboard failed",
+        overrides: { getDashboardSnapshot: vi.fn(async () => { throw new Error("dashboard failed"); }) },
+        call: (binding) => binding.getDashboardSnapshot(),
+      },
+      {
+        name: "submitIntradayBatch",
+        message: "intraday failed",
+        overrides: { submitIntradayBatch: vi.fn(async () => { throw new Error("intraday failed"); }) },
+        call: (binding) => binding.submitIntradayBatch({ code: "000001", date: "2026-01-02", points: [] }),
       },
     ];
 

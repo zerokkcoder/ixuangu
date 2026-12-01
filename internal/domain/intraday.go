@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // IntradayPoint is one raw-price minute/timeline row.
 type IntradayPoint struct {
@@ -35,4 +38,12 @@ func (p IntradayPoint) Validate() error {
 		return fmt.Errorf("intraday point %s/%s requires source_at", p.Code, p.At)
 	}
 	return nil
+}
+
+// ValidateForDate rejects a point that belongs to another trading day.
+func (p IntradayPoint) ValidateForDate(date string) error {
+	if !strings.HasPrefix(p.At, date) {
+		return fmt.Errorf("intraday point %s does not belong to %s", p.At, date)
+	}
+	return p.Validate()
 }

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -171,6 +173,82 @@ func (Greeter) GetBars(code, start, end string) ([]BarDTO, error) {
 	return result, nil
 }
 
+// TradingDayDTO is the generated TypeScript contract for one calendar row.
+type TradingDayDTO struct {
+	Date      string `json:"date"`
+	IsTrading bool   `json:"isTrading"`
+	SourceAt  string `json:"sourceAt"`
+}
+
+// WatermarkDTO is the generated TypeScript contract for one watermark row.
+type WatermarkDTO struct {
+	Code      string `json:"code"`
+	Period    string `json:"period"`
+	LastDate  string `json:"lastDate"`
+	SourceAt  string `json:"sourceAt"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// EngineTaskDTO is the generated TypeScript contract for one engine task.
+type EngineTaskDTO struct {
+	Code      string `json:"code"`
+	Period    string `json:"period"`
+	Status    string `json:"status"`
+	Detail    string `json:"detail"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// QualityAlertDTO is the generated TypeScript contract for one quality alert.
+type QualityAlertDTO struct {
+	Code   string `json:"code"`
+	Period string `json:"period"`
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
+	At     string `json:"at"`
+}
+
+// EngineStatusDTO is the read model behind the dashboard data-status panel.
+type EngineStatusDTO struct {
+	GeneratedAt   string            `json:"generatedAt"`
+	TradingDay    TradingDayDTO     `json:"tradingDay"`
+	Watermarks    []WatermarkDTO    `json:"watermarks"`
+	FailedTasks   []EngineTaskDTO   `json:"failedTasks"`
+	Alerts        []QualityAlertDTO `json:"alerts"`
+	BarRows       int               `json:"barRows"`
+	UniverseCount int               `json:"universeCount"`
+}
+
+// DashboardSnapshotDTO is the minimal dashboard read model.
+type DashboardSnapshotDTO struct {
+	GeneratedAt  string          `json:"generatedAt"`
+	Status       EngineStatusDTO `json:"status"`
+	Watchlist    []string        `json:"watchlist"`
+	SnapshotRows int             `json:"snapshotRows"`
+	SignalRows   int             `json:"signalRows"`
+}
+
+// IntradayPointDTO is the generated TypeScript contract for one raw-price point.
+type IntradayPointDTO struct {
+	Code      string  `json:"code"`
+	At        string  `json:"at"`
+	Open      float64 `json:"open"`
+	High      float64 `json:"high"`
+	Low       float64 `json:"low"`
+	Close     float64 `json:"close"`
+	Volume    int64   `json:"volume"`
+	Amount    float64 `json:"amount"`
+	PrevClose float64 `json:"prevClose"`
+	ChangePct float64 `json:"changePct"`
+	SourceAt  string  `json:"sourceAt"`
+}
+
+// SubmitIntradayRequest is the payload for one code/date intraday shard.
+type SubmitIntradayRequest struct {
+	Code   string             `json:"code"`
+	Date   string             `json:"date"`
+	Points []IntradayPointDTO `json:"points"`
+}
+
 // SignalDTO is the generated TypeScript contract for one strategy signal.
 type SignalDTO struct {
 	Code     string  `json:"code"`
@@ -196,6 +274,163 @@ func (Greeter) ListSignals() ([]SignalDTO, error) {
 		}
 		return result, nil
 	})
+}
+
+// GetEngineStatus returns the minimal dashboard data-status read model.
+func (Greeter) GetEngineStatus() (EngineStatusDTO, error) {
+	return withStoreResult(engineStatus)
+}
+
+// GetDashboardSnapshot returns the minimal dashboard snapshot read model.
+func (Greeter) GetDashboardSnapshot() (DashboardSnapshotDTO, error) {
+	return withStoreResult(dashboardSnapshot)
+}
+
+// SubmitIntradayBatch validates and persists one code/date intraday shard.
+func (Greeter) SubmitIntradayBatch(request SubmitIntradayRequest) error {
+	return withStore(func(ctx context.Context, db *store.SQLite) error {
+		return submitIntradayBatch(ctx, db, "data", request)
+	})
+}
+
+func tradingDayDTO(ctx context.Context, db *store.SQLite, date string) (TradingDayDTO, error) {
+	day, err := db.TradingDay(ctx, date)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return TradingDayDTO{}, fmt.Errorf("query trading day: %w", err)
+	}
+	return TradingDayDTO{Date: date, IsTrading: day.IsTrading, SourceAt: day.SourceAt}, nil
+}
+
+func engineStatus(ctx context.Context, db *store.SQLite) (EngineStatusDTO, error) {
+	today := time.Now().Format("2006-01-02")
+	day, err := tradingDayDTO(ctx, db, today)
+	if err != nil {
+		return EngineStatusDTO{}, err
+	}
+	watermarks, err := db.Watermarks(ctx)
+	if err != nil {
+		return EngineStatusDTO{}, fmt.Errorf("list watermarks: %w", err)
+	}
+	tasks, err := db.Tasks(ctx)
+	if err != nil {
+		return EngineStatusDTO{}, fmt.Errorf("list engine tasks: %w", err)
+	}
+	alerts, err := db.QualityAlerts(ctx)
+	if err != nil {
+		return EngineStatusDTO{}, fmt.Errorf("list quality alerts: %w", err)
+	}
+	barRows, err := db.BarIndexRows(ctx)
+	if err != nil {
+		return EngineStatusDTO{}, fmt.Errorf("count bar rows: %w", err)
+	}
+	codes, err := db.InstrumentCodes(ctx)
+	if err != nil {
+		return EngineStatusDTO{}, fmt.Errorf("count universe: %w", err)
+	}
+
+	var failed []EngineTaskDTO
+	for _, task := range tasks {
+		if task.Status != domain.TaskFailed {
+			continue
+		}
+		failed = append(failed, EngineTaskDTO{
+			Code: string(task.Code), Period: string(task.Period), Status: string(task.Status),
+			Detail: task.Detail, UpdatedAt: task.UpdatedAt,
+		})
+	}
+	status := EngineStatusDTO{
+		GeneratedAt:   time.Now().UTC().Format(time.RFC3339Nano),
+		TradingDay:    day,
+		Watermarks:    make([]WatermarkDTO, 0, len(watermarks)),
+		FailedTasks:   failed,
+		Alerts:        make([]QualityAlertDTO, 0, len(alerts)),
+		BarRows:       barRows,
+		UniverseCount: len(codes),
+	}
+	for _, mark := range watermarks {
+		status.Watermarks = append(status.Watermarks, WatermarkDTO{
+			Code: string(mark.Code), Period: string(mark.Period), LastDate: mark.LastDate,
+			SourceAt: mark.SourceAt, UpdatedAt: mark.UpdatedAt,
+		})
+	}
+	for _, alert := range alerts {
+		status.Alerts = append(status.Alerts, QualityAlertDTO{
+			Code: string(alert.Code), Period: string(alert.Period), Kind: alert.Kind,
+			Detail: alert.Detail, At: alert.At,
+		})
+	}
+	return status, nil
+}
+
+func dashboardSnapshot(ctx context.Context, db *store.SQLite) (DashboardSnapshotDTO, error) {
+	status, err := engineStatus(ctx, db)
+	if err != nil {
+		return DashboardSnapshotDTO{}, err
+	}
+	watchlist, err := db.ListWatchCodes(ctx)
+	if err != nil {
+		return DashboardSnapshotDTO{}, fmt.Errorf("list watchlist: %w", err)
+	}
+	snapshots, err := db.RealtimeSnapshotRows(ctx)
+	if err != nil {
+		return DashboardSnapshotDTO{}, fmt.Errorf("count snapshots: %w", err)
+	}
+	signals, err := db.StrategySignalRows(ctx)
+	if err != nil {
+		return DashboardSnapshotDTO{}, fmt.Errorf("count signals: %w", err)
+	}
+	return DashboardSnapshotDTO{
+		GeneratedAt:  time.Now().UTC().Format(time.RFC3339Nano),
+		Status:       status,
+		Watchlist:    watchlist,
+		SnapshotRows: snapshots,
+		SignalRows:   signals,
+	}, nil
+}
+
+func submitIntradayBatch(ctx context.Context, db *store.SQLite, dataDir string, request SubmitIntradayRequest) error {
+	code, err := domain.ParseStockCode(request.Code)
+	if err != nil {
+		return fmt.Errorf("invalid stock code: %w", err)
+	}
+	if _, err := domain.ParseDate(request.Date); err != nil {
+		return fmt.Errorf("invalid intraday date: %w", err)
+	}
+	points := make([]domain.IntradayPoint, 0, len(request.Points))
+	for _, point := range request.Points {
+		domainPoint := domain.IntradayPoint{
+			Code: code, At: point.At, Open: point.Open, High: point.High,
+			Low: point.Low, Close: point.Close, Volume: point.Volume, Amount: point.Amount,
+			PrevClose: point.PrevClose, ChangePct: point.ChangePct, SourceAt: point.SourceAt,
+		}
+		if err := domainPoint.ValidateForDate(request.Date); err != nil {
+			return err
+		}
+		points = append(points, domainPoint)
+	}
+	if err := store.WriteIntradayPoints(barstore.IntradayDayPath(dataDir, code, request.Date), points); err != nil {
+		if taskErr := db.RecordTask(ctx, domain.EngineTask{
+			Code: code, Period: domain.PeriodIntraday, Status: domain.TaskFailed, Detail: err.Error(),
+		}); taskErr != nil {
+			return fmt.Errorf("submit intraday batch: %w (record task: %v)", err, taskErr)
+		}
+		return fmt.Errorf("submit intraday batch: %w", err)
+	}
+	sourceAt := request.Date
+	for _, point := range request.Points {
+		if point.SourceAt > sourceAt {
+			sourceAt = point.SourceAt
+		}
+	}
+	if err := db.UpsertWatermark(ctx, request.Code, domain.PeriodIntraday, request.Date, sourceAt); err != nil {
+		return fmt.Errorf("advance intraday watermark: %w", err)
+	}
+	if err := db.RecordTask(ctx, domain.EngineTask{
+		Code: code, Period: domain.PeriodIntraday, Status: domain.TaskDone,
+	}); err != nil {
+		return fmt.Errorf("record intraday task: %w", err)
+	}
+	return nil
 }
 
 // Tick is sent to the page every second.

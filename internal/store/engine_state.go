@@ -97,6 +97,32 @@ func (s *SQLite) Task(ctx context.Context, code string, period domain.Period) (d
 	return row, nil
 }
 
+// Watermarks returns all watermark rows ordered by code and period.
+func (s *SQLite) Watermarks(ctx context.Context) ([]domain.Watermark, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code, period, last_date, source_at, updated_at
+		FROM engine_watermark ORDER BY code, period`)
+	if err != nil {
+		return nil, fmt.Errorf("query watermarks: %w", err)
+	}
+	defer rows.Close()
+
+	var marks []domain.Watermark
+	for rows.Next() {
+		var mark domain.Watermark
+		var codeText, periodText string
+		if err := rows.Scan(&codeText, &periodText, &mark.LastDate, &mark.SourceAt, &mark.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan watermark: %w", err)
+		}
+		mark.Code = domain.StockCode(codeText)
+		mark.Period = domain.Period(periodText)
+		marks = append(marks, mark)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate watermarks: %w", err)
+	}
+	return marks, nil
+}
+
 // Tasks returns all engine task rows ordered by code and period.
 func (s *SQLite) Tasks(ctx context.Context) ([]domain.EngineTask, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT code, period, status, detail, updated_at

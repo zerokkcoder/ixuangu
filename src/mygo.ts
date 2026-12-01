@@ -15,6 +15,59 @@ export interface BarDTO {
   volume: number;
 }
 
+/** DashboardSnapshotDTO is the minimal dashboard read model. */
+export interface DashboardSnapshotDTO {
+  generatedAt: string;
+  status: EngineStatusDTO;
+  watchlist: string[];
+  snapshotRows: number;
+  signalRows: number;
+}
+
+/** EngineStatusDTO is the read model behind the dashboard data-status panel. */
+export interface EngineStatusDTO {
+  generatedAt: string;
+  tradingDay: TradingDayDTO;
+  watermarks: WatermarkDTO[];
+  failedTasks: EngineTaskDTO[];
+  alerts: QualityAlertDTO[];
+  barRows: number;
+  universeCount: number;
+}
+
+/** EngineTaskDTO is the generated TypeScript contract for one engine task. */
+export interface EngineTaskDTO {
+  code: string;
+  period: string;
+  status: string;
+  detail: string;
+  updatedAt: string;
+}
+
+/** IntradayPointDTO is the generated TypeScript contract for one raw-price point. */
+export interface IntradayPointDTO {
+  code: string;
+  at: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number;
+  prevClose: number;
+  changePct: number;
+  sourceAt: string;
+}
+
+/** QualityAlertDTO is the generated TypeScript contract for one quality alert. */
+export interface QualityAlertDTO {
+  code: string;
+  period: string;
+  kind: string;
+  detail: string;
+  at: string;
+}
+
 /** RealtimeSnapshot is the generated TypeScript contract for one realtime quote. */
 export interface RealtimeSnapshot {
   code: string;
@@ -31,11 +84,34 @@ export interface SignalDTO {
   strength: number;
 }
 
+/** SubmitIntradayRequest is the payload for one code/date intraday shard. */
+export interface SubmitIntradayRequest {
+  code: string;
+  date: string;
+  points: IntradayPointDTO[];
+}
+
 /** SystemInfo describes the machine the app runs on. */
 export interface SystemInfo {
   os: string;
   arch: string;
   goVersion: string;
+}
+
+/** TradingDayDTO is the generated TypeScript contract for one calendar row. */
+export interface TradingDayDTO {
+  date: string;
+  isTrading: boolean;
+  sourceAt: string;
+}
+
+/** WatermarkDTO is the generated TypeScript contract for one watermark row. */
+export interface WatermarkDTO {
+  code: string;
+  period: string;
+  lastDate: string;
+  sourceAt: string;
+  updatedAt: string;
 }
 
 // ---- Services ----
@@ -49,6 +125,10 @@ export const Greeter = {
   addWatch: bind<[string], void>("Greeter.AddWatch", (code: string) => [code]),
   /** GetBars returns historical bars inside an inclusive date range. */
   getBars: bind<[string, string, string], BarDTO[]>("Greeter.GetBars", (code: string, start: string, end: string) => [code, start, end]),
+  /** GetDashboardSnapshot returns the minimal dashboard snapshot read model. */
+  getDashboardSnapshot: bind<[], DashboardSnapshotDTO>("Greeter.GetDashboardSnapshot", () => []),
+  /** GetEngineStatus returns the minimal dashboard data-status read model. */
+  getEngineStatus: bind<[], EngineStatusDTO>("Greeter.GetEngineStatus", () => []),
   /** Greet returns a greeting for name. */
   greet: bind<[string], string>("Greeter.Greet", (name: string) => [name]),
   /** Info returns information about the system. */
@@ -61,6 +141,8 @@ export const Greeter = {
   ping: bind<[], string>("Greeter.Ping", () => []),
   /** RemoveWatch removes one code from the watchlist. */
   removeWatch: bind<[string], void>("Greeter.RemoveWatch", (code: string) => [code]),
+  /** SubmitIntradayBatch validates and persists one code/date intraday shard. */
+  submitIntradayBatch: bind<[SubmitIntradayRequest], void>("Greeter.SubmitIntradayBatch", (request: SubmitIntradayRequest) => [request]),
   /** SubmitSnapshot validates and persists one realtime snapshot. */
   submitSnapshot: bind<[RealtimeSnapshot], void>("Greeter.SubmitSnapshot", (snapshot: RealtimeSnapshot) => [snapshot]),
 } as const;

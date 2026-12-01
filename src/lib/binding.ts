@@ -1,6 +1,23 @@
-import { Greeter, events, type BarDTO, type RealtimeSnapshot, type SignalDTO, type SystemInfo } from "../mygo";
+import {
+  Greeter,
+  events,
+  type BarDTO,
+  type DashboardSnapshotDTO,
+  type EngineStatusDTO,
+  type RealtimeSnapshot,
+  type SignalDTO,
+  type SubmitIntradayRequest,
+  type SystemInfo,
+} from "../mygo";
 
-export type { BarDTO, RealtimeSnapshot, SignalDTO } from "../mygo";
+export type {
+  BarDTO,
+  DashboardSnapshotDTO,
+  EngineStatusDTO,
+  RealtimeSnapshot,
+  SignalDTO,
+  SubmitIntradayRequest,
+} from "../mygo";
 
 /** BindingError is the normalised failure of any binding call. */
 export interface BindingError {
@@ -21,6 +38,9 @@ export type RawBinding = {
   listWatch: () => Promise<string[]>;
   getBars: (code: string, start: string, end: string) => Promise<BarDTO[]>;
   listSignals: () => Promise<SignalDTO[]>;
+  getEngineStatus: () => Promise<EngineStatusDTO>;
+  getDashboardSnapshot: () => Promise<DashboardSnapshotDTO>;
+  submitIntradayBatch: (request: SubmitIntradayRequest) => Promise<void>;
   onTick: (listener: (value: string) => void) => () => void;
 };
 
@@ -34,6 +54,9 @@ const defaultRaw: RawBinding = {
   listWatch: Greeter.listWatch,
   getBars: Greeter.getBars,
   listSignals: Greeter.listSignals,
+  getEngineStatus: Greeter.getEngineStatus,
+  getDashboardSnapshot: Greeter.getDashboardSnapshot,
+  submitIntradayBatch: Greeter.submitIntradayBatch,
   onTick: (listener) => events.tick.on(listener),
 };
 
@@ -65,6 +88,9 @@ export function createBinding(raw: RawBinding = defaultRaw) {
     listWatch: () => call(() => raw.listWatch()),
     getBars: (code: string, start: string, end: string) => call(() => raw.getBars(code, start, end)),
     listSignals: () => call(() => raw.listSignals()),
+    getEngineStatus: () => call(() => raw.getEngineStatus()),
+    getDashboardSnapshot: () => call(() => raw.getDashboardSnapshot()),
+    submitIntradayBatch: (request: SubmitIntradayRequest) => call(() => raw.submitIntradayBatch(request)),
     onTick: (listener: (value: string) => void) => raw.onTick(listener),
   };
 }

@@ -57,6 +57,17 @@ func (s *SQLite) CreateSchema(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("create realtime schema: %w", err)
 	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS strategy_signal (
+		code TEXT NOT NULL,
+		strategy TEXT NOT NULL,
+		at TEXT NOT NULL,
+		name TEXT NOT NULL,
+		strength REAL NOT NULL,
+		PRIMARY KEY (code, strategy, at)
+	)`)
+	if err != nil {
+		return fmt.Errorf("create strategy schema: %w", err)
+	}
 	return nil
 }
 
@@ -88,6 +99,49 @@ func (s *SQLite) RealtimeSnapshotRows(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("count realtime snapshots: %w", err)
 	}
 	return rows, nil
+}
+
+// InsertStrategySignal stores one signal, ignoring duplicates by (code, strategy, at).
+func (s *SQLite) InsertStrategySignal(ctx context.Context, signal domain.Signal) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO strategy_signal (code, strategy, at, name, strength)
+		VALUES (?, ?, ?, ?, ?)`, string(signal.Code), signal.Strategy, signal.At, signal.Name, signal.Strength)
+	if err != nil {
+		return fmt.Errorf("insert strategy signal: %w", err)
+	}
+	return nil
+}
+
+// StrategySignalRows counts all stored signals.
+func (s *SQLite) StrategySignalRows(ctx context.Context) (int, error) {
+	var rows int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM strategy_signal`).Scan(&rows); err != nil {
+		return 0, fmt.Errorf("count strategy signals: %w", err)
+	}
+	return rows, nil
+}
+
+// StrategySignals returns all stored signals for read-back verification.
+func (s *SQLite) StrategySignals(ctx context.Context) ([]domain.Signal, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code, strategy, at, name, strength FROM strategy_signal ORDER BY code, strategy, at`)
+	if err != nil {
+		return nil, fmt.Errorf("query strategy signals: %w", err)
+	}
+	defer rows.Close()
+
+	var signals []domain.Signal
+	for rows.Next() {
+		var signal domain.Signal
+		var code string
+		if err := rows.Scan(&code, &signal.Strategy, &signal.At, &signal.Name, &signal.Strength); err != nil {
+			return nil, fmt.Errorf("scan strategy signal: %w", err)
+		}
+		signal.Code = domain.StockCode(code)
+		signals = append(signals, signal)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate strategy signals: %w", err)
+	}
+	return signals, nil
 }
 
 // DeleteBarIndex removes the index row for one code/year shard.

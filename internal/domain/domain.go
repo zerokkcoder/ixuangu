@@ -37,8 +37,11 @@ type Quote struct {
 	At    string
 }
 
-// Signal is a strategy output.
+// Signal is a strategy output with its source and timestamp.
 type Signal struct {
-	Code StockCode
-	Name string
+	Code     StockCode
+	Name     string
+	Strategy string
+	At       string
+	Strength float64
 }

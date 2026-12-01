@@ -109,18 +109,51 @@
 
 ## 阶段 4：选股策略雏形（只规划接口，不落地具体策略）
 
-- **目标**：为短线选股建立可扩展的策略接入契约与信号存储，**当前不指定、不实现任何具体指标公式**；具体策略待后续单独确认后再填入。
+- **目标**：为短线选股建立可扩展的策略接入契约与信号存储；当前不指定、不实现任何具体指标公式。调研结果仅记录在 `docs/research/short-term-strategies.md`，不作为实现承诺。
+- **前置条件与依赖**：
+  - 阶段 3 已提交（`0336ffc`），工作区干净；不改动历史 Parquet、实时快照与 binding。
+  - `domain.Signal` 扩展字段后，前端类型由阶段 5 的 binding 生成，本阶段不新增 binding。
+  - 策略输入由调用方注入；阶段 6 负责从 `barstore` 与 `realtime_snapshot` 取数。
+  - 一手调研未发现可核验的胜率数字；接口与验收不写胜率承诺。
 - **交付物**：
-  - `internal/strategy/`：`Strategy` 接口（输入：历史 K 线 + 实时快照；输出：候选列表 + 信号）、注册表与配置入口（参数不硬编码）。
-  - SQLite `strategy_signal` 表结构与落库实现。
-  - 接口契约测试用的测试替身（fake strategy / fake bars）。
-  - 验收标准文档：预留「策略填入后需要满足的指标」一节，当前为空。
+  - `internal/domain/`：扩展 `Signal{Code, Name, Strategy, At, Strength}`；数据契约仍只在 domain 定义。
+  - `internal/strategy/`：强类型 `Params{Window int; Threshold float64}`；`Input{Bars []domain.Bar; Quote domain.Quote; Params Params}`；`Strategy.Evaluate(ctx, Input) ([]domain.Signal, error)`。
+  - `internal/strategy/registry.go`：`Register(name, factory(Params))` 与 `Resolve(name, Params) (Strategy, error)`；生产注册表为空，未注册名称返回明确错误；fake strategy 只在测试。
+  - SQLite `strategy_signal` 表（code / strategy / at / name / strength，主键 `(code, strategy, at)`）与落库实现；重复信号忽略。
+  - 测试替身：fake strategy / fake bars / fake quote。
+  - 本节末尾「策略填入后需要满足的指标」空节，当前为空。
+- **任务与优先级**（P0 必做，P1 验收增强；工时为相对估算）：
+  - P0 扩展 `domain.Signal` 与 `strategy_signal` schema（0.25d）
+  - P0 `Strategy` 接口、`Input` / `Params` 与空注册表（0.5d）
+  - P0 信号落库与主键去重（0.5d）
+  - P1 两个 seam 的契约测试与 fake 替身（0.5d）
+  - P1 手工检查表结构与空节（0.25d）
+  - 里程碑：全部通过六条验证命令后，产生**阶段 4 commit**（单个 commit）。
+- **依赖关系**：domain 契约 → `Strategy` / 注册表 → 信号落库 → 测试替身；不依赖任何具体策略实现。
 - **验收标准**：
-  - 用测试替身注入样本数据，接口能返回结构化信号并落库。
-  - 策略实现可替换而不改动调用方。
+  - 用 fake strategy 注入样本 bars / quote，`Evaluate` 返回结构化 `Signal` 并可落库。
+  - 未注册名称 `Resolve` 返回明确错误；替换策略实现不需要改调用方。
+  - 同一 `(code, strategy, at)` 重复落库不新增行。
   - 仓库中不存在任何具体选股指标实现代码。
-- **验证方式**：`CGO_ENABLED=0 go test ./...`（接口契约测试 + 落库测试）；检查 `strategy_signal` 表写入结果。
+- **测试要求**（两个 seam）：
+  - `Strategy` 接口契约：fake strategy + fake bars / quote，断言输出结构化信号、错误传递与实现可替换。
+  - SQLite 落库：临时 DB，断言字段一致、主键去重、schema 未初始化时明确报错。
+  - `CGO_ENABLED=0 go test ./...` 须覆盖上述 seam。
+- **风险点与应对**：
+  - 调研只证明部分策略族有统计支持，无可核验胜率；应对：不把胜率写进接口或验收，具体策略待后续确认。
+  - 生产注册表为空，阶段 4 无法端到端产出真实信号；应对：用 fake strategy 验证链路，阶段 6 再注册具体策略。
+  - `domain.Signal` 字段扩展会影响后续 binding；应对：阶段 5 再从生成类型消费，本阶段不新增 binding。
+  - `Params` 当前字段是占位；具体策略可能需要新字段；应对：新增字段时只改 `Params` 与 factory，不改 `Strategy` 接口。
+  - 调用方注入数据要求阶段 6 正确组装 bars / quote；应对：契约测试固定输入形状。
+- **与其他阶段的衔接**：
+  - 上游：阶段 3 的 `0336ffc` 是本阶段回退点；复用 `realtime_snapshot` 的 Quote 形状与 `barstore` 读回能力。
+  - 下游：阶段 5 读取 `strategy_signal` 做信号表格，不重复建 binding；阶段 6 编排取数 → `Resolve` → `Evaluate` → 落库。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev`（人工确认窗口未破坏）；手工检查 `strategy_signal` 表写入结果。
 - **回退**：`git reset --hard <阶段 3 commit>`；手工清理 `strategy_signal` 表数据。
+
+### 策略填入后需要满足的指标（当前为空）
+
+（待具体策略确认后填写）
 
 ---
 

@@ -63,6 +63,25 @@ func (s *SQLite) UpsertBarIndex(ctx context.Context, code string, year, rows int
 	return nil
 }
 
+// DeleteBarIndex removes the index row for one code/year shard.
+func (s *SQLite) DeleteBarIndex(ctx context.Context, code string, year int) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM bar_index WHERE code = ? AND year = ?`, code, year)
+	if err != nil {
+		return fmt.Errorf("delete bar index: %w", err)
+	}
+	return nil
+}
+
+// BarIndexRowsFor returns the indexed row count for one code/year shard.
+func (s *SQLite) BarIndexRowsFor(ctx context.Context, code string, year int) (int, error) {
+	var rows int
+	err := s.db.QueryRowContext(ctx, `SELECT rows FROM bar_index WHERE code = ? AND year = ?`, code, year).Scan(&rows)
+	if err != nil {
+		return 0, fmt.Errorf("query bar index for %s/%d: %w", code, year, err)
+	}
+	return rows, nil
+}
+
 // BarIndexRows returns the total number of indexed bars.
 func (s *SQLite) BarIndexRows(ctx context.Context) (int, error) {
 	var total int
@@ -91,12 +110,20 @@ func WriteBars(path string, bars []domain.Bar) error {
 			Low: b.Low, Close: b.Close, Volume: b.Volume,
 		}
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create parquet dir: %w", err)
+	}
 	tmp := path + ".tmp"
 	if err := parquet.WriteFile(tmp, rows); err != nil {
+		if removeErr := os.Remove(tmp); removeErr != nil && !os.IsNotExist(removeErr) {
+			return fmt.Errorf("write parquet temp: %w (remove temp: %v)", err, removeErr)
+		}
 		return fmt.Errorf("write parquet temp: %w", err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+		if removeErr := os.Remove(tmp); removeErr != nil {
+			return fmt.Errorf("commit parquet: %w (remove temp: %v)", err, removeErr)
+		}
 		return fmt.Errorf("commit parquet: %w", err)
 	}
 	return nil

@@ -44,15 +44,17 @@
 
 - **目标**：用 adata-go 抓取 A股历史 K 线，按股票/年份写入 Parquet，SQLite 只保留索引。
 - **交付物**：
-  - `internal/history/`：`HistorySource` 接口 + adata-go 适配器（`Adjust: "qfq"`，代理走 `SetProxy`，不硬编码）。
-  - `internal/store/barstore/`：按 `data/bars/<code>/<year>.parquet` 分片写入与读取；临时文件 + 原子改名。
-  - SQLite `bar_index` 更新逻辑（code / year / rows / updated_at）。
-  - 一个可重复的抓取入口（binding 方法或 Go 命令），支持指定代码与日期区间。
+  - `internal/domain/`：复用 `ParseStockCode`，新增日期区间校验；代码与日期校验统一在此入口。
+  - `internal/history/`：`HistorySource` 接口（带 `context.Context` + 超时）+ adata-go 适配器（`Adjust: "qfq"`；代理从 `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` 环境变量读取后走 `SetProxy`，不硬编码）。
+  - `internal/store/barstore/`：按 `data/bars/<code>/<year>.parquet` 分片写入与读取；临时文件 + 原子改名；跨年区间逐年提交。
+  - SQLite `bar_index` 更新逻辑（code / year / rows / updated_at）：每年文件先原子落盘，再在事务里 upsert；重写该年时重算 rows 自愈。
+  - `cmd/fetch`：Go 命令入口，接受股票代码与起止日期；重复抓取按请求区间整体替换，使 qfq 复权价刷新。
+  - 错误按类别给固定前缀并用 `%w` 包装原始错误：无效代码/日期区间、网络异常、Parquet 写入失败；不引入错误码枚举。
 - **验收标准**：
   - 抓取一只股票 30 个交易日数据后，对应 Parquet 文件存在且可读回 30 行。
-  - 同一区间重复抓取不产生重复行（幂等）；`bar_index` 行数与实际一致。
-  - 失败时（错误代码 / 网络异常）不留下半成品文件，错误有明确文案。
-- **验证方式**：`CGO_ENABLED=0 go test ./...`（含 mock 数据源单测 + Parquet 读写往返测试）；手工抓取一次并用 SQLite 查询 `bar_index` 与 Parquet 读回结果比对。
+  - 同一区间重复抓取按区间整体替换，行数不增加且复权价刷新；`bar_index.rows` 与 Parquet 实际行数一致（测试断言）。
+  - 失败时（错误代码 / 网络异常 / 写入失败）不留下半成品文件；跨年部分成功时已成功年份保留、失败年份清理临时文件并返回明确文案。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`（含 mock 数据源单测 + Parquet 读写往返 + 幂等与索引一致性断言）、`go tool mygo vet .`、`bun run dev`（人工确认窗口）；手工跑一次 `cmd/fetch`（指定代码与日期区间）并用 SQLite 查询 `bar_index` 与 Parquet 读回结果比对。
 - **回退**：`git reset --hard <阶段 1 commit>`；手工删除 `data/bars/` 与 SQLite 文件。
 
 ---

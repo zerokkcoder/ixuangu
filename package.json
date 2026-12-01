@@ -19,6 +19,7 @@
     "mygo-runtime": "^0.10.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "stock-sdk": "latest",
     "tailwind-merge": "^3.7.1",
     "zustand": "^5.1.0"
   },

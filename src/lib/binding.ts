@@ -1,4 +1,6 @@
-import { Greeter, events, type SystemInfo } from "../mygo";
+import { Greeter, events, type RealtimeSnapshot, type SystemInfo } from "../mygo";
+
+export type { RealtimeSnapshot } from "../mygo";
 
 /** BindingError is the normalised failure of any binding call. */
 export interface BindingError {
@@ -13,6 +15,7 @@ export type RawBinding = {
   greet: (name: string) => Promise<string>;
   info: () => Promise<SystemInfo>;
   ping: () => Promise<string>;
+  submitSnapshot: (snapshot: RealtimeSnapshot) => Promise<void>;
   onTick: (listener: (value: string) => void) => () => void;
 };
 
@@ -20,6 +23,7 @@ const defaultRaw: RawBinding = {
   greet: Greeter.greet,
   info: Greeter.info,
   ping: Greeter.ping,
+  submitSnapshot: Greeter.submitSnapshot,
   onTick: (listener) => events.tick.on(listener),
 };
 
@@ -45,6 +49,7 @@ export function createBinding(raw: RawBinding = defaultRaw) {
     greet: (name: string) => call(() => raw.greet(name)),
     info: () => call(() => raw.info()),
     ping: () => call(() => raw.ping()),
+    submitSnapshot: (snapshot: RealtimeSnapshot) => call(() => raw.submitSnapshot(snapshot)),
     onTick: (listener: (value: string) => void) => raw.onTick(listener),
   };
 }

@@ -5,13 +5,24 @@ import { binding } from "../lib/binding";
 import { App } from "./App";
 
 vi.mock("../lib/binding", () => ({
-  binding: { ping: vi.fn(), onTick: vi.fn() },
+  binding: { ping: vi.fn(), onTick: vi.fn(), submitSnapshot: vi.fn() },
+}));
+
+vi.mock("stock-sdk", () => ({
+  StockSDK: class {
+    quotes = {
+      cn: vi.fn(async () => [{ code: "000001", price: 10.5, timestamp: Date.parse("2026-12-01T02:00:00.000Z") }]),
+    };
+  },
 }));
 
 const mockedPing = vi.mocked(binding.ping);
 
 describe("App", () => {
-  beforeEach(() => mockedPing.mockReset());
+  beforeEach(() => {
+    mockedPing.mockReset();
+    vi.mocked(binding.submitSnapshot).mockReset().mockResolvedValue({ ok: true, value: undefined });
+  });
 
   it("shows the Go bridge value on success", async () => {
     mockedPing.mockResolvedValue({ ok: true, value: "pong" });

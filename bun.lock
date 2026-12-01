@@ -11,6 +11,7 @@
         "mygo-runtime": "^0.10.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
+        "stock-sdk": "latest",
         "tailwind-merge": "^3.7.1",
         "zustand": "^5.1.0",
       },
@@ -320,6 +321,8 @@
     "source-map-js": ["source-map-js@1.3.0", "", {}, "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="],
 
     "std-env": ["std-env@4.3.0", "", {}, "sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag=="],
+
+    "stock-sdk": ["stock-sdk@2.5.0", "", { "bin": { "stock-sdk": "dist/cli.js" } }, "sha512-AxQFwc4INfzuSgn8WFjHzlagom3OBOXFHGwJVHtuIC+m2vClR4xgLezeG5/QjWioM6YJdJMWQD0p0JToB4oEMQ=="],
 
     "tailwind-merge": ["tailwind-merge@3.7.1", "", {}, "sha512-v7y4BV4FUlO8exj/4M5UXKeoowDiuugVUg3tkMNIyOUCOHy5xp8+5aWQeXCtZ2491sUV1YPsVeM9EveZ6/xuZQ=="],
 

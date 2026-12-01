@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SystemInfo } from "../mygo";
-import { createBinding, type BindingError, type RawBinding, type Result } from "./binding";
+import { createBinding, type BindingError, type RawBinding, type RealtimeSnapshot, type Result } from "./binding";
 
 function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
   const info: SystemInfo = { os: "windows", arch: "amd64", goVersion: "go1.27.4" };
@@ -8,6 +8,7 @@ function fakeRaw(overrides: Partial<RawBinding> = {}): RawBinding {
     greet: vi.fn(async (name: string) => `Hello, ${name}!`),
     info: vi.fn(async () => info),
     ping: vi.fn(async () => "pong"),
+    submitSnapshot: vi.fn(async (_snapshot: RealtimeSnapshot) => undefined),
     onTick: vi.fn(() => () => {}),
     ...overrides,
   };
@@ -45,6 +46,33 @@ describe("binding adapter", () => {
     await binding.greet("ixuangu");
 
     expect(raw.greet).toHaveBeenCalledWith("ixuangu");
+  });
+
+  it("submits a snapshot through the typed facade", async () => {
+    const snapshot: RealtimeSnapshot = { code: "000001", price: 10.5, at: "2026-12-01T02:00:00.000Z" };
+    const raw = fakeRaw();
+    const binding = createBinding(raw);
+
+    const result = await binding.submitSnapshot(snapshot);
+
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(raw.submitSnapshot).toHaveBeenCalledWith(snapshot);
+  });
+
+  it("normalises a failed snapshot submission", async () => {
+    const raw = fakeRaw({
+      submitSnapshot: vi.fn(async () => {
+        throw new Error("invalid stock code");
+      }),
+    });
+    const binding = createBinding(raw);
+
+    const result = await binding.submitSnapshot({ code: "bad", price: 1, at: "2026-12-01T02:00:00.000Z" });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toMatchObject({ message: "invalid stock code" } satisfies Partial<BindingError>);
+    }
   });
 
   it("wraps events so callers never touch the generated event object", () => {

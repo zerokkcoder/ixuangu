@@ -4,6 +4,13 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** RealtimeSnapshot is the generated TypeScript contract for one realtime quote. */
+export interface RealtimeSnapshot {
+  code: string;
+  price: number;
+  at: string;
+}
+
 /** SystemInfo describes the machine the app runs on. */
 export interface SystemInfo {
   os: string;
@@ -24,6 +31,8 @@ export const Greeter = {
   info: bind<[], SystemInfo>("Greeter.Info", () => []),
   /** Ping is a minimal binding for the frontend to verify the Go bridge. */
   ping: bind<[], string>("Greeter.Ping", () => []),
+  /** SubmitSnapshot validates and persists one realtime snapshot. */
+  submitSnapshot: bind<[RealtimeSnapshot], void>("Greeter.SubmitSnapshot", (snapshot: RealtimeSnapshot) => [snapshot]),
 } as const;
 
 // ---- Events ----

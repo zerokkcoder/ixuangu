@@ -48,6 +48,15 @@ func (s *SQLite) CreateSchema(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("create schema: %w", err)
 	}
+	_, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS realtime_snapshot (
+		code TEXT NOT NULL,
+		at TEXT NOT NULL,
+		price REAL NOT NULL,
+		PRIMARY KEY (code, at)
+	)`)
+	if err != nil {
+		return fmt.Errorf("create realtime schema: %w", err)
+	}
 	return nil
 }
 
@@ -61,6 +70,24 @@ func (s *SQLite) UpsertBarIndex(ctx context.Context, code string, year, rows int
 		return fmt.Errorf("upsert bar index: %w", err)
 	}
 	return nil
+}
+
+// InsertRealtimeSnapshot stores one snapshot, ignoring duplicate (code, at) rows.
+func (s *SQLite) InsertRealtimeSnapshot(ctx context.Context, code, at string, price float64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO realtime_snapshot (code, at, price) VALUES (?, ?, ?)`, code, at, price)
+	if err != nil {
+		return fmt.Errorf("insert realtime snapshot: %w", err)
+	}
+	return nil
+}
+
+// RealtimeSnapshotRows counts all stored snapshots.
+func (s *SQLite) RealtimeSnapshotRows(ctx context.Context) (int, error) {
+	var rows int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM realtime_snapshot`).Scan(&rows); err != nil {
+		return 0, fmt.Errorf("count realtime snapshots: %w", err)
+	}
+	return rows, nil
 }
 
 // DeleteBarIndex removes the index row for one code/year shard.

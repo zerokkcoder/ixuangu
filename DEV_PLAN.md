@@ -61,16 +61,48 @@
 
 ## 阶段 3：实时数据接入
 
-- **目标**：前端用 `stock-sdk` 获取实时行情，经 MyGo binding 回传给 Go 持久化，界面可显示实时价。
+- **目标**：前端用 `stock-sdk` 取 A股实时快照，经 MyGo binding 回传 Go 持久化；界面显示一只股票的实时价并定时刷新。不做多股票行情区、策略或历史数据改动。
+- **前置条件与依赖**：
+  - 阶段 2 已提交（`0fb7afe`），工作区干净；`bar_index` 与 Parquet 链路不变。
+  - 前端新增 `stock-sdk` 依赖，版本不锁定（跟随最新；风险见下）；`package.json` 脚本保持 `dev:web` / `build:web` / `typecheck` 不变。
+  - 保持 `mygo.Bind`；新增 binding 后跑 `mygo generate`，`src/mygo.ts` 仍是生成文件且禁止手改，只手动同步 `src/lib/binding.ts`。
+  - 复用 `internal/domain.Quote`（Code / Price / At）与 `ParseStockCode`；前端类型取自 `src/mygo.ts` 的 `RealtimeSnapshot`，不手写第二份 DTO。
 - **交付物**：
-  - 前端 `lib/stock-sdk.ts`：`stock-sdk` 封装与统一错误类型；A股代码格式校验复用 `domain` 契约。
-  - MyGo binding：`SubmitRealtimeSnapshot(snapshot)`，Go 侧实现 `RealtimeSink` 并写入 `realtime_snapshot` 表。
-  - 前端实时价展示（最小表格或卡片），带加载态与失败态。
+  - `src/lib/stock-sdk.ts`：封装 `StockSDK`，用 `quotes.cn([code])` 取数；映射 `code` / `price` / `timestamp`（转 ISO 字符串，`null` 视为失败）；统一 `StockSdkError`；5 秒轮询常量与卸载清理。
+  - `main.go`：导出 `RealtimeSnapshot{Code string; Price float64; At string}`（仅基础类型，保证生成稳定）；新增 `SubmitSnapshot(s RealtimeSnapshot) error`，Go 侧用 `domain.ParseStockCode` 校验后转 `domain.Quote`。
+  - `src/mygo.ts`（生成）与 `src/lib/binding.ts`：新增 `submitSnapshot(snapshot)` 门面，返回 `Result<void>`；同步扩展错误规范化与 fake raw 注入。
+  - `internal/realtime/`：`RealtimeSink` 接口与 SQLite 实现；`internal/store` 的 `CreateSchema` 增加 `realtime_snapshot` 表（`code TEXT, at TEXT, price REAL, PRIMARY KEY(code, at)`）；重复快照忽略，不写空记录。
+  - `src/app/App.tsx`：一个代码输入 + 价格/时间文本 + 加载态与失败态；SDK 结果直接显示，`submitSnapshot` 失败单独提示；完整实时行情区留给阶段 5。
+- **任务与优先级**（P0 必做，P1 验收增强；工时为相对估算）：
+  - P0 新增 `stock-sdk` 依赖与 `src/lib/stock-sdk.ts` 适配器（0.5d）
+  - P0 `realtime_snapshot` 表与 `RealtimeSink` 落库（0.5d）
+  - P0 Go binding `SubmitSnapshot` + `mygo generate` + wrapper 同步（0.5d）
+  - P0 最小前端展示与 5 秒轮询（0.5d）
+  - P1 三个 seam 的测试与错误态文案（0.5d）
+  - P1 手工联调与查询验收记录（0.25d）
+  - 里程碑：以上全部完成并通过六条验证命令后，产生**阶段 3 commit**（单个 commit）。
+- **依赖关系**：`stock-sdk` 适配器 → binding 门面 → `RealtimeSink` 落库 → 前端展示；测试随各任务同批完成，不堆到最后。
 - **验收标准**：
-  - 前端能显示至少一只 A股的实时价并定时刷新。
-  - 回传后 SQLite `realtime_snapshot` 表有对应记录，字段与 binding 契约一致。
-  - 取数失败时显示错误状态，不崩溃、不写空快照。
-- **验证方式**：`bun run typecheck`、`bun run build:web`、`CGO_ENABLED=0 go test ./...`、`bun run dev` 人工确认刷新与失败态；查询 SQLite 快照表。
+  - 输入一只 A股代码后界面显示实时价，5 秒内自动刷新，卸载后不再请求。
+  - 每次成功快照在 `realtime_snapshot` 有一条对应记录；同一 `(code, at)` 重复提交不新增行。
+  - 取数失败、代码非法、提交失败均有明确错误态；不崩溃、不写空快照。
+- **测试要求**（三个 seam）：
+  - `src/lib/stock-sdk.ts`：mock `StockSDK`，断言 `code` / `price` / `timestamp` 映射与 `timestamp=null` 报错。
+  - `src/lib/binding.ts`：扩展 `fakeRaw`，断言 `submitSnapshot` 成功与错误规范化。
+  - `internal/realtime`：临时 SQLite，断言写入、重复 `(code, at)` 不重复、非法代码不落库。
+  - `CGO_ENABLED=0 go test ./...` 与 `bunx vitest run` 须覆盖上述 seam。
+- **风险点与应对**：
+  - `stock-sdk` 不锁版本：上游 v2 有破坏性变更史，字段或异常类型可能变化；应对：字段映射集中在 `stock-sdk.ts`，验证失败时先锁定当时版本再排查。
+  - 浏览器直连行情源受 CORS / 网络限制：失败态明确提示，不写空快照；人工验证需联网。
+  - SDK 字段口径（beta 阶段成交量/额可能非标准单位）：阶段 3 只用 `price` 与 `timestamp`，不使用成交量/额。
+  - `timestamp=null`：跳过该快照并报错，不以客户端时间兜底。
+  - 快照表随轮询增长：主键去重控制重复，阶段 3 不做清理策略。
+  - `mygo generate` 漂移：生成后手动同步 wrapper，禁止手改 `src/mygo.ts`。
+- **与其他阶段的衔接**：
+  - 上游：阶段 2 的 `0fb7afe` 是本阶段回退点；不改历史数据与 Parquet 链路。
+  - 下游：阶段 4 的 `Strategy` 读取 `realtime_snapshot` 最新快照；阶段 5 在本阶段最小展示上做完整实时行情区，不重复搭 binding；阶段 6 smoke 检查实时价刷新。
+- **验证方式**：`bun run typecheck`、`bun run build:web`、`bunx vitest run`、`CGO_ENABLED=0 go test ./...`、`go tool mygo vet .`、`bun run dev`（人工确认刷新与失败态）；手工查询 `realtime_snapshot` 记录并与 binding 契约比对。
+- **文档一致性**：本轮只改本节；阶段 4/6 的验证命令缺失不在本次范围。
 - **回退**：`git reset --hard <阶段 2 commit>`；手工清理 `realtime_snapshot` 表数据。
 
 ---

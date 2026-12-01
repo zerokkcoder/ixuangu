@@ -66,17 +66,6 @@ func openStore(ctx context.Context) (*store.SQLite, error) {
 	return db, nil
 }
 
-func withStore(fn func(context.Context, *store.SQLite) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	db, err := openStore(ctx)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	return fn(ctx, db)
-}
-
 func withStoreResult[T any](fn func(context.Context, *store.SQLite) (T, error)) (T, error) {
 	var zero T
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -87,6 +76,13 @@ func withStoreResult[T any](fn func(context.Context, *store.SQLite) (T, error)) 
 	}
 	defer db.Close()
 	return fn(ctx, db)
+}
+
+func withStore(fn func(context.Context, *store.SQLite) error) error {
+	_, err := withStoreResult(func(ctx context.Context, db *store.SQLite) (struct{}, error) {
+		return struct{}{}, fn(ctx, db)
+	})
+	return err
 }
 
 // SubmitSnapshot validates and persists one realtime snapshot.
@@ -228,19 +224,7 @@ type DashboardSnapshotDTO struct {
 }
 
 // IntradayPointDTO is the generated TypeScript contract for one raw-price point.
-type IntradayPointDTO struct {
-	Code      string  `json:"code"`
-	At        string  `json:"at"`
-	Open      float64 `json:"open"`
-	High      float64 `json:"high"`
-	Low       float64 `json:"low"`
-	Close     float64 `json:"close"`
-	Volume    int64   `json:"volume"`
-	Amount    float64 `json:"amount"`
-	PrevClose float64 `json:"prevClose"`
-	ChangePct float64 `json:"changePct"`
-	SourceAt  string  `json:"sourceAt"`
-}
+type IntradayPointDTO = domain.IntradayPoint
 
 // SubmitIntradayRequest is the payload for one code/date intraday shard.
 type SubmitIntradayRequest struct {
@@ -302,7 +286,8 @@ func tradingDayDTO(ctx context.Context, db *store.SQLite, date string) (TradingD
 }
 
 func engineStatus(ctx context.Context, db *store.SQLite) (EngineStatusDTO, error) {
-	today := time.Now().Format("2006-01-02")
+	now := time.Now()
+	today := now.Format("2006-01-02")
 	day, err := tradingDayDTO(ctx, db, today)
 	if err != nil {
 		return EngineStatusDTO{}, err
@@ -328,7 +313,7 @@ func engineStatus(ctx context.Context, db *store.SQLite) (EngineStatusDTO, error
 		return EngineStatusDTO{}, fmt.Errorf("count universe: %w", err)
 	}
 
-	var failed []EngineTaskDTO
+	failed := make([]EngineTaskDTO, 0)
 	for _, task := range tasks {
 		if task.Status != domain.TaskFailed {
 			continue
@@ -339,7 +324,7 @@ func engineStatus(ctx context.Context, db *store.SQLite) (EngineStatusDTO, error
 		})
 	}
 	status := EngineStatusDTO{
-		GeneratedAt:   time.Now().UTC().Format(time.RFC3339Nano),
+		GeneratedAt:   now.Format(time.RFC3339Nano),
 		TradingDay:    day,
 		Watermarks:    make([]WatermarkDTO, 0, len(watermarks)),
 		FailedTasks:   failed,
@@ -380,7 +365,7 @@ func dashboardSnapshot(ctx context.Context, db *store.SQLite) (DashboardSnapshot
 		return DashboardSnapshotDTO{}, fmt.Errorf("count signals: %w", err)
 	}
 	return DashboardSnapshotDTO{
-		GeneratedAt:  time.Now().UTC().Format(time.RFC3339Nano),
+		GeneratedAt:  status.GeneratedAt,
 		Status:       status,
 		Watchlist:    watchlist,
 		SnapshotRows: snapshots,
@@ -408,6 +393,7 @@ func submitIntradayBatch(ctx context.Context, db *store.SQLite, dataDir string, 
 		}
 		points = append(points, domainPoint)
 	}
+	// shortcut: Parquet 与 SQLite 状态不是同一事务，重放幂等由调用方保证，M4 引入统一管线时再升级。
 	if err := store.WriteIntradayPoints(barstore.IntradayDayPath(dataDir, code, request.Date), points); err != nil {
 		if taskErr := db.RecordTask(ctx, domain.EngineTask{
 			Code: code, Period: domain.PeriodIntraday, Status: domain.TaskFailed, Detail: err.Error(),

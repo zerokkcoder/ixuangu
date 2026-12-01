@@ -122,19 +122,24 @@ export async function fetchMarketSnapshot(sdk: StockSdkLike = new StockSDK()): P
     throw new StockSdkError("全市场快照接口不可用");
   }
   const quotes = await call("全市场快照获取失败", () => sdk.batch!.cn());
-  return quotes.map((quote) => ({
-    code: quote.code,
-    name: quote.name,
-    price: quote.price,
-    prevClose: quote.prevClose,
-    changePercent: quote.changePercent,
-    amount: quote.amount,
-    turnoverRate: quote.turnoverRate,
-    amplitude: quote.amplitude,
-    volumeRatio: quote.volumeRatio,
-    at: quote.timestamp === null ? "" : new Date(quote.timestamp).toISOString(),
-    sourceAt: nowIso(),
-  }));
+  return quotes.map((quote) => {
+    if (quote.timestamp === null) {
+      throw new StockSdkError(`全市场快照 ${quote.code} 缺少行情时间`);
+    }
+    return {
+      code: quote.code,
+      name: quote.name,
+      price: quote.price,
+      prevClose: quote.prevClose,
+      changePercent: quote.changePercent,
+      amount: quote.amount,
+      turnoverRate: quote.turnoverRate,
+      amplitude: quote.amplitude,
+      volumeRatio: quote.volumeRatio,
+      at: new Date(quote.timestamp).toISOString(),
+      sourceAt: nowIso(),
+    };
+  });
 }
 
 export async function fetchDailyBars(
@@ -155,6 +160,7 @@ export async function fetchDailyBars(
     }),
   );
   const result: DailyBar[] = [];
+  // shortcut: SDK 没给 prev_close，首日按 changePct 反推，后续用前一日 qfq close；上游补字段时替换。
   for (const bar of bars) {
     if (bar.open === null || bar.high === null || bar.low === null || bar.close === null) {
       throw new StockSdkError(`日线 ${bar.date} 缺少 OHLC`);
@@ -201,6 +207,7 @@ export async function fetchIntradayPoints(
       endDate: date,
     }),
   );
+  // shortcut: 1 分钟分时拿不到昨收，prevClose/changePct 先置 0，M4 从日线补齐。
   return points.map((point) => {
     if (point.open === null || point.high === null || point.low === null || point.close === null) {
       throw new StockSdkError(`分时 ${point.time} 缺少 OHLC`);

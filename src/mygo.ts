@@ -44,9 +44,8 @@ export interface EngineTaskDTO {
   updatedAt: string;
 }
 
-/** IntradayPointDTO is the generated TypeScript contract for one raw-price point. */
-export interface IntradayPointDTO {
-  code: string;
+export interface IntradayPoint {
+  code: StockCode;
   at: string;
   open: number;
   high: number;
@@ -84,11 +83,13 @@ export interface SignalDTO {
   strength: number;
 }
 
+export type StockCode = string;
+
 /** SubmitIntradayRequest is the payload for one code/date intraday shard. */
 export interface SubmitIntradayRequest {
   code: string;
   date: string;
-  points: IntradayPointDTO[];
+  points: IntradayPoint[];
 }
 
 /** SystemInfo describes the machine the app runs on. */

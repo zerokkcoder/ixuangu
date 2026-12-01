@@ -148,6 +148,12 @@ describe("stock-sdk adapter", () => {
     expect(sdk.batch?.cn).toHaveBeenCalled();
   });
 
+  it("rejects a market snapshot row without a quote time", async () => {
+    const sdk = sdkReturning([quote({ timestamp: null })]);
+
+    await expect(fetchMarketSnapshot(sdk)).rejects.toBeInstanceOf(StockSdkError);
+  });
+
   it("maps daily bars into the dashboard shape", async () => {
     const sdk = sdkReturning();
     sdk.kline = {
